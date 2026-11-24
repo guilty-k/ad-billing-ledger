@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package adledger.collector.v1;
+
+option java_multiple_files = true;
+option java_package = "adledger.contracts.collector.v1";
+
+// 클릭 URL에 실리는 서명 토큰의 본문. collector가 서빙할 때 만들고 클릭을 받을 때 검증한다.
+// 단가와 캠페인을 서빙 시점에 묶어 두므로 클라이언트가 바꿀 수 없다.
+message ClickToken {
+  string impression_id = 1;
+  int64 campaign_id = 2;
+  int64 advertiser_id = 3;
+  string user_id = 4;
+  string placement_id = 5;
+  int64 price_krw = 6;
+  int64 issued_at_ms = 7;
+  int64 expires_at_ms = 8;
+  string landing_url = 9;
+}

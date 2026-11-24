@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package adledger.events.v1;
+
+option java_multiple_files = true;
+option java_package = "adledger.contracts.events.v1";
+
+// 광고 노출. 토픽: ad.impression.v1 (key = campaign_id)
+// 과금 대상이 아니다(CPC). 노출 수·CTR 집계에만 쓰므로 유실과 중복을 소량 허용한다.
+message ImpressionEvent {
+  string impression_id = 1;
+  int64 campaign_id = 2;
+  int64 advertiser_id = 3;
+  string user_id = 4;
+  string placement_id = 5;
+  int64 price_krw = 6;
+  int64 occurred_at_ms = 7;
+}

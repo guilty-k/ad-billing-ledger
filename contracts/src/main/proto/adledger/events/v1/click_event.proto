@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package adledger.events.v1;
+
+option java_multiple_files = true;
+option java_package = "adledger.contracts.events.v1";
+
+// 과금 대상 클릭. 토픽: ad.click.v1 (key = campaign_id)
+//
+// 호환 규칙 (buf breaking + 골든 픽스처 테스트로 강제)
+// - 필드 번호와 타입은 바꾸지 않는다.
+// - 필드는 추가만 한다. 새 필드가 없을 때의 기본값이 곧 "옛 프로듀서"의 의미가 되도록 정한다.
+// - 지운 필드의 번호와 이름은 reserved로 남긴다.
+// - 의미가 바뀌는 변경은 토픽과 패키지의 메이저 버전(v2)을 올린다.
+message ClickEvent {
+  // 멱등 키. 노출 1건에서 나올 수 있는 과금 클릭은 1건이므로 노출 ID에서 결정적으로 만든다.
+  // 같은 클릭이 재전송되면 같은 event_id가 온다.
+  string event_id = 1;
+  string impression_id = 2;
+  int64 campaign_id = 3;
+  int64 advertiser_id = 4;
+  string user_id = 5;
+  // 서빙 시점에 확정된 클릭 단가(원). 클릭 시점의 캠페인 단가가 아니다.
+  int64 price_krw = 6;
+  // 클릭 발생 시각(epoch millis). 예산 귀속일은 이 값의 KST 날짜다.
+  int64 occurred_at_ms = 7;
+  string placement_id = 8;
+}

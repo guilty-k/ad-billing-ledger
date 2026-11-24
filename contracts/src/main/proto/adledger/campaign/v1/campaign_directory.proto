@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package adledger.campaign.v1;
+
+option java_multiple_files = true;
+option java_package = "adledger.contracts.campaign.v1";
+
+// collector가 서빙에 쓸 캠페인 스냅숏을 biller에서 가져오는 내부 API.
+// collector는 이 응답을 메모리에 들고 서빙하므로 서빙 경로에서 DB를 읽지 않는다.
+service CampaignDirectory {
+  rpc ListActiveCampaigns(ListActiveCampaignsRequest) returns (ListActiveCampaignsResponse);
+}
+
+message ListActiveCampaignsRequest {}
+
+message ListActiveCampaignsResponse {
+  repeated Campaign campaigns = 1;
+  // 스냅숏을 만든 시각(epoch millis). collector는 이 값으로 스냅숏이 얼마나 낡았는지 판단한다.
+  int64 generated_at_ms = 2;
+  // ledger_spent_krw가 가리키는 예산일(KST, yyyy-MM-dd).
+  string budget_date = 3;
+}
+
+message Campaign {
+  int64 campaign_id = 1;
+  int64 advertiser_id = 2;
+  string name = 3;
+  int64 cpc_krw = 4;
+  int64 daily_budget_krw = 5;
+  // 유저 1명에게 하루에 보여 줄 최대 노출 수. 0이면 제한 없음.
+  int32 frequency_cap_per_day = 6;
+  string landing_url = 7;
+  int64 start_at_ms = 8;
+  int64 end_at_ms = 9;
+  PacingMode pacing_mode = 10;
+  // 원장 기준 오늘 과금액. Redis 카운터가 유실돼도 이 값이 하한이 된다.
+  int64 ledger_spent_krw = 11;
+}
+
+enum PacingMode {
+  PACING_MODE_UNSPECIFIED = 0;
+  // 집행 구간에 걸쳐 예산을 고르게 쓴다.
+  PACING_MODE_EVEN = 1;
+  // 예산이 남아 있으면 바로 쓴다.
+  PACING_MODE_ASAP = 2;
+}
