@@ -1,0 +1,13 @@
+adledger:
+  click-token:
+    secret: test-only-click-token-secret-0123456789
+  campaigns:
+    # 테스트는 스냅숏과 소진액 복사본을 직접 넣는다.
+    refresh-enabled: false
+  budget:
+    refresh-enabled: false
+logging:
+  level:
+    org.testcontainers: WARN
+    org.apache.kafka: WARN
+    org.springframework.kafka: WARN

@@ -1,0 +1,58 @@
+spring:
+  application:
+    name: collector
+  threads:
+    virtual:
+      enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # 서빙·클릭 경로에서 Redis를 오래 기다리지 않는다.
+      timeout: 200ms
+      connect-timeout: 500ms
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      # 과금 이벤트라 모든 복제본이 받은 뒤에만 성공으로 본다. 멱등 프로듀서(기본값)로 재전송 중복도 막는다.
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+      properties:
+        linger.ms: 5
+        # 요청이 기다리는 시간(adledger.click.publish-timeout)보다 조금 길게 잡아, 응답은 실패로 나가도 전송은 마저 시도되게 한다.
+        max.block.ms: 1000
+        request.timeout.ms: 1500
+        delivery.timeout.ms: 3000
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+      group:
+        # 트래픽을 받을 준비: 프로세스 기동 + 캠페인 스냅숏을 한 번 이상 받음.
+        # Redis·Kafka는 넣지 않는다. 의존성 장애 때는 요청 단위로 204·503을 주는 편이 파드를 빼는 것보다 낫다.
+        readiness:
+          include: readinessState,campaignSnapshot
+  health:
+    redis:
+      enabled: false
+
+adledger:
+  zone: Asia/Seoul
+  click-token:
+    secret: ${ADLEDGER_CLICK_TOKEN_SECRET}
+  campaigns:
+    target: ${BILLER_GRPC_TARGET:localhost:9090}
