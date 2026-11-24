@@ -1,6 +1,13 @@
+spring:
+  kafka:
+    consumer:
+      # 토픽이 비어 있을 때 빨리 돌아오게 해 테스트 대기를 줄인다.
+      fetch-max-wait: 100ms
 adledger:
   jobs:
     enabled: false
 logging:
   level:
     org.testcontainers: WARN
+    org.apache.kafka: WARN
+    org.springframework.kafka: WARN
