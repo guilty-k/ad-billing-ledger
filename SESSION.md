@@ -9,21 +9,41 @@
 
 ## 현재 상태
 
-구상 → 작업 중. 범위 확정(2026-11-24), 뼈대 구성 시작.
+작업 중. 이슈·PR 단위로 진행한다(아래 "작업 방식"). 진행 상황은 GitHub Project 보드와 마일스톤 `v0.1`이 정본이다.
+
+- #1 계약(Protobuf)·호환성 관문 — 완료(main)
+- #2 과금 원장 — PR #13 머지 대기
+- #3 정산 마감·재집계 — PR 머지 대기(#2 위에 쌓음)
+- #4 Kafka 컨슈머·DLT, #5 캠페인 API·gRPC — 코드 초안 있음(브랜치로 옮기는 중)
+- #6~#12 — 예정
+
+## 작업 방식 (2026-11-24 사용자 결정)
+
+- GitHub Project(`ad-billing-ledger`, 사용자 프로젝트 3번) + 마일스톤 `v0.1` + 이슈 → 브랜치 `타입/#번호-설명` → PR(`closes #번호`) 순서로 진행한다. 상위 폴더 규칙의 "이슈·브랜치·PR 없이 main에 커밋"은 이 작품에 적용하지 않는다.
+- 이슈에는 문제·설계 결정·완료 조건을, PR에는 보장하는 것·검증(테스트 건수, 변이 검사)·이 PR에 없는 것을 적는다.
+- **PR 머지는 사용자가 한다.** 세션은 머지하지 않는다(권한 정책). 머지를 기다리는 동안 다음 이슈는 앞 브랜치 위에 쌓는다. 앞 PR이 머지되면 뒤 브랜치에 main을 병합해 차이를 정리한다.
+- 라벨: bug / feat / refactor / chore / docs / test. 보드 상태: Todo / In Progress / Done.
 
 ## 결정 사항과 이유
 
 - **문제**: 광고 클릭 과금. 클릭이 중복·지연·순서 뒤바뀜으로 들어와도 광고주에게 한 번만, 예산 안에서만 과금하고, 원장으로 정산을 증명한다.
 - **구성**: `collector`(서빙·클릭 수집, DB 없음) → Kafka → `biller`(멱등 컨슈머, 과금 원장, 정산, 재집계). 계약은 `contracts`(Protobuf).
-- **스택**: Kotlin + Spring Boot, Kafka, PostgreSQL, Redis, gRPC, Docker, Kubernetes(kind).
+- **스택**: Kotlin 2.4 + Spring Boot 4.2, Kafka, PostgreSQL 18, Redis, gRPC, Docker, Kubernetes(kind). JDK 21, Gradle 8.14.4.
 - **이벤트 형식은 Protobuf**: 필드 번호 기반이라 스키마 레지스트리 없이도 앞뒤 호환이 되고, 같은 IDL로 gRPC까지 쓴다. Avro는 writer 스키마가 필요해 레지스트리 없이는 구 컨슈머가 새 이벤트를 못 읽는다.
-- **정본은 원장**: Redis 예산 카운터와 `budget_day.spent`는 파생값이다. 어긋나면 원장 기준으로 고친다.
+- **정본은 원장**: Redis 예산 카운터와 `budget_day.spent_krw`는 파생값이다. 어긋나면 원장 기준으로 고친다.
 - **예산 초과 클릭은 0원으로 원장에 남긴다**: 광고주는 예산을 넘겨 과금되지 않고, 초과 노출 비용은 플랫폼 지표로 본다.
-- 범위 밖: RTB·경매, Go, ClickHouse·Flink, 타게팅.
+- **테스트는 변이 검사로 확인한다**: 핵심 줄(잠금·정렬)을 빼면 테스트가 실패하는지 본 뒤 PR에 적는다.
+- 설계 세부는 각 이슈 본문의 "설계 결정"에 있다.
+- 범위 밖: RTB·경매, Go, ClickHouse·Flink, 타게팅, 관리 API 인증.
+
+## 실행 환경 메모
+
+- 로컬 Docker 자격 증명 헬퍼(`docker-credential-desktop`)가 응답하지 않을 때가 있다. 공개 이미지는 빈 `DOCKER_CONFIG` 폴더와 `DOCKER_HOST`(Docker Desktop 소켓)를 지정해 익명으로 받는다. Testcontainers 테스트도 같은 환경 변수로 돌린다.
 
 ## 다음 할 일
 
-- [ ] contracts(proto) → biller → collector 순서로 구현
-- [ ] 통합 테스트(Testcontainers), 동시성·중복 주입 테스트
-- [ ] Docker 이미지, kind 매니페스트(Probe·HPA·graceful shutdown)
-- [ ] 부하·장애 주입 데모와 측정 결과를 README에 정리
+- [ ] #4, #5 브랜치·PR
+- [ ] #6 collector
+- [ ] #7 compose·이미지 → #8 kind → #9 부하·장애 주입 데모
+- [ ] #10 콘솔, #11 CI, #12 README
+- [ ] 사용자 결정 필요: 레포 공개 여부(포트폴리오 첨부 방식), LICENSE

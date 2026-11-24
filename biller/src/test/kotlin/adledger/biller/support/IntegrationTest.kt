@@ -82,7 +82,8 @@ abstract class IntegrationTest {
             DO $$
             BEGIN
                 SET LOCAL session_replication_role = replica;
-                TRUNCATE ledger_entry, budget_day, campaign, advertiser;
+                TRUNCATE reconciliation_drift, reconciliation_run, settlement, ledger_entry, budget_day,
+                         campaign, advertiser;
                 UPDATE settlement_cursor SET closed_through = DATE '2000-01-01';
             END $$
             """,

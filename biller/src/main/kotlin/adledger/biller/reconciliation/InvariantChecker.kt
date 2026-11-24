@@ -89,6 +89,20 @@ class InvariantChecker(private val jdbc: JdbcClient) {
                 WHERE r.entry_type = 'REVERSAL' AND (c.entry_type <> 'CHARGE' OR r.amount_krw <> -c.amount_krw)
                 """,
             ),
+            Check(
+                "closed_settlement_matches_ledger",
+                "마감된 정산 금액은 그 정산일의 원장 합계와 같다",
+                """
+                SELECT COUNT(*) FROM settlement s
+                FULL JOIN (
+                    SELECT advertiser_id, settlement_date, SUM(amount_krw) AS ledger_krw
+                    FROM ledger_entry
+                    WHERE settlement_date <= (SELECT closed_through FROM settlement_cursor)
+                    GROUP BY advertiser_id, settlement_date
+                ) l USING (advertiser_id, settlement_date)
+                WHERE COALESCE(l.ledger_krw, 0) <> COALESCE(s.net_krw, 0)
+                """,
+            ),
         )
     }
 }
