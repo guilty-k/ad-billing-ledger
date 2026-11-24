@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import java.sql.Types
 import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
 
 enum class PacingMode { EVEN, ASAP }
@@ -42,6 +43,17 @@ data class NewCampaign(
 
 /** 과금 판단에 필요한 최소 정보. */
 data class CampaignBilling(val advertiserId: Long, val dailyBudgetKrw: Long)
+
+/** 캠페인과 그날의 파생 집계. */
+data class CampaignDay(
+    val campaign: Campaign,
+    val budgetDate: LocalDate,
+    val limitKrw: Long,
+    val spentKrw: Long,
+    val chargedClicks: Long,
+    val unbilledClicks: Long,
+    val impressions: Long,
+)
 
 @Repository
 class CampaignRepository(private val jdbc: JdbcClient) {
@@ -111,6 +123,39 @@ class CampaignRepository(private val jdbc: JdbcClient) {
             .list()
             .toMap()
     }
+
+    /** 캠페인 목록과 해당 예산일의 파생 집계. [servingAt]을 주면 그 시각에 집행 중인 캠페인만 고른다. */
+    fun withDay(budgetDate: LocalDate, servingAt: Instant? = null): List<CampaignDay> =
+        jdbc.sql(
+            """
+            SELECT c.*,
+                   COALESCE(b.limit_krw, c.daily_budget_krw) AS day_limit_krw,
+                   COALESCE(b.spent_krw, 0) AS day_spent_krw,
+                   COALESCE(b.charged_clicks, 0) AS day_charged_clicks,
+                   COALESCE(b.unbilled_clicks, 0) AS day_unbilled_clicks,
+                   COALESCE(i.impressions, 0) AS day_impressions
+            FROM campaign c
+            LEFT JOIN budget_day b ON b.campaign_id = c.id AND b.budget_date = :budgetDate
+            LEFT JOIN impression_day i ON i.campaign_id = c.id AND i.stat_date = :budgetDate
+            WHERE CAST(:servingAt AS TIMESTAMPTZ) IS NULL
+               OR (c.status = 'ACTIVE' AND c.start_at <= :servingAt AND c.end_at > :servingAt)
+            ORDER BY c.id
+            """,
+        )
+            .param("budgetDate", budgetDate)
+            .param("servingAt", servingAt?.toOffset(), Types.TIMESTAMP_WITH_TIMEZONE)
+            .query { rs, rowNum ->
+                CampaignDay(
+                    campaign = MAPPER.mapRow(rs, rowNum),
+                    budgetDate = budgetDate,
+                    limitKrw = rs.getLong("day_limit_krw"),
+                    spentKrw = rs.getLong("day_spent_krw"),
+                    chargedClicks = rs.getLong("day_charged_clicks"),
+                    unbilledClicks = rs.getLong("day_unbilled_clicks"),
+                    impressions = rs.getLong("day_impressions"),
+                )
+            }
+            .list()
 
     companion object {
         private val MAPPER = RowMapper { rs, _ ->

@@ -4,12 +4,8 @@ import adledger.biller.reconciliation.ReconciliationRun
 import adledger.biller.reconciliation.ReconciliationService
 import adledger.biller.settlement.CloseResult
 import adledger.biller.settlement.Settlement
-import adledger.biller.settlement.SettlementNotClosableException
 import adledger.biller.settlement.SettlementService
 import adledger.biller.support.BillingCalendar
-import org.springframework.http.HttpStatus
-import org.springframework.http.ProblemDetail
-import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -50,8 +46,4 @@ class SettlementController(
     @GetMapping("/reconciliations")
     fun reconciliations(@RequestParam(defaultValue = "10") limit: Int): List<ReconciliationRun> =
         reconciliation.recent(limit.coerceIn(1, 100))
-
-    @ExceptionHandler(SettlementNotClosableException::class)
-    fun notClosable(e: SettlementNotClosableException): ProblemDetail =
-        ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.message ?: "conflict")
 }
