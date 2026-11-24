@@ -17,6 +17,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.ActiveProfiles
+import org.testcontainers.kafka.KafkaContainer
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.time.Clock
 import java.time.Duration
@@ -49,12 +50,16 @@ class TestInfrastructure {
     fun postgres(): PostgreSQLContainer = PostgreSQLContainer("postgres:18-alpine")
 
     @Bean
+    @ServiceConnection
+    fun kafka(): KafkaContainer = KafkaContainer("apache/kafka:4.1.0")
+
+    @Bean
     @Primary
     fun testClock(): MutableClock = MutableClock(IntegrationTest.NOON)
 }
 
 /**
- * 실제 PostgreSQL 컨테이너에 붙는 통합 테스트의 바탕.
+ * 실제 PostgreSQL·Kafka 컨테이너에 붙는 통합 테스트의 바탕.
  * 테스트마다 표를 비우고 시계를 2026-11-24 12:00 KST로 되돌린다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -83,7 +88,7 @@ abstract class IntegrationTest {
             BEGIN
                 SET LOCAL session_replication_role = replica;
                 TRUNCATE reconciliation_drift, reconciliation_run, settlement, ledger_entry, budget_day,
-                         campaign, advertiser;
+                         impression_day, campaign, advertiser;
                 UPDATE settlement_cursor SET closed_through = DATE '2000-01-01';
             END $$
             """,

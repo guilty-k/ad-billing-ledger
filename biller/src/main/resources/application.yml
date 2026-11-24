@@ -11,6 +11,24 @@ spring:
     hikari:
       maximum-pool-size: 12
       connection-timeout: 3000
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      # 처리(DB 커밋)가 끝난 배치만 컨테이너가 오프셋을 커밋한다.
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 500
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
+    producer:
+      # DLT 발행용. 모든 복제본이 받은 뒤에만 성공으로 본다.
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.ByteArraySerializer
+    listener:
+      type: batch
+      ack-mode: batch
+      concurrency: 3
   lifecycle:
     timeout-per-shutdown-phase: 25s
 
