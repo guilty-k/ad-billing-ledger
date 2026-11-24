@@ -1,0 +1,13 @@
+.git
+.gradle
+.kotlin
+**/build
+**/out
+.idea
+.vscode
+deploy
+demo
+docs
+*.md
+.env
+.env.*
