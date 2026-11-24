@@ -34,3 +34,6 @@ out/
 
 # kind 전용 kubeconfig
 deploy/k8s/.kubeconfig
+
+# 데모 실행 결과물
+demo/out/
