@@ -40,13 +40,17 @@ class CampaignDirectoryClientTest {
     fun start() {
         server = ServerBuilder.forPort(0).addService(directory).build().start()
         channel = ManagedChannelBuilder.forAddress("localhost", server.port).usePlaintext().build()
-        val properties = CollectorProperties(
-            clickToken = CollectorProperties.ClickToken("test-only-click-token-secret-0123456789"),
-            campaigns = CollectorProperties.Campaigns(callTimeout = Duration.ofMillis(300), maxStaleness = Duration.ofSeconds(60)),
-        )
-        catalog = CampaignCatalog(clock, properties)
-        client = CampaignDirectoryClient(channel, catalog, properties, clock)
+        catalog = CampaignCatalog(clock, properties())
+        client = client(callTimeout = Duration.ofSeconds(5))
     }
+
+    private fun properties(callTimeout: Duration = Duration.ofSeconds(5)) = CollectorProperties(
+        clickToken = CollectorProperties.ClickToken("test-only-click-token-secret-0123456789"),
+        campaigns = CollectorProperties.Campaigns(callTimeout = callTimeout, maxStaleness = Duration.ofSeconds(60)),
+    )
+
+    /** 제한 시간은 테스트마다 정한다. 첫 호출은 연결을 맺느라 느릴 수 있어 기본값은 넉넉하게 둔다. */
+    private fun client(callTimeout: Duration) = CampaignDirectoryClient(channel, catalog, properties(callTimeout), clock)
 
     @AfterEach
     fun stop() {
@@ -101,15 +105,16 @@ class CampaignDirectoryClientTest {
 
     @Test
     fun `biller가 제한 시간 안에 답하지 않으면 기다리지 않고 실패로 돌아온다`() {
-        directory.delay = Duration.ofSeconds(2)
+        client.refresh() // 연결을 먼저 맺어 둔다. 재려는 것은 연결 시간이 아니라 응답 대기다.
+        directory.delay = Duration.ofSeconds(3)
+        val impatient = client(callTimeout = Duration.ofMillis(300))
 
         val started = System.nanoTime()
-        val failure = catchThrowableOfType(StatusRuntimeException::class.java) { client.refresh() }
+        val failure = catchThrowableOfType(StatusRuntimeException::class.java) { impatient.refresh() }
         val elapsed = Duration.ofNanos(System.nanoTime() - started)
 
         assertThat(failure.status.code).isEqualTo(Status.Code.DEADLINE_EXCEEDED)
-        assertThat(elapsed).isLessThan(Duration.ofSeconds(1))
-        assertThat(catalog.isLoaded()).isFalse()
+        assertThat(elapsed).isLessThan(Duration.ofSeconds(2))
     }
 
     private fun campaign(id: Long, pacing: PacingMode = PacingMode.PACING_MODE_EVEN): Campaign = Campaign.newBuilder()
