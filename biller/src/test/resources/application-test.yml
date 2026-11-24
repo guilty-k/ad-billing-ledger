@@ -1,3 +1,6 @@
+adledger:
+  jobs:
+    enabled: false
 logging:
   level:
     org.testcontainers: WARN
