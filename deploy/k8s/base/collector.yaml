@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: collector
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+  selector:
+    matchLabels: { app: collector }
+  template:
+    metadata:
+      labels: { app: collector }
+    spec:
+      terminationGracePeriodSeconds: 45
+      # Service마다 주입되는 환경 변수(REDIS_PORT=tcp://… 등)가 앱 설정 이름과 겹쳐 기동이 실패한다. DNS 이름만 쓴다.
+      enableServiceLinks: false
+      containers:
+        - name: collector
+          image: ad-billing-ledger/collector:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 8080 }
+          env:
+            - { name: REDIS_HOST, value: redis }
+            - { name: KAFKA_BOOTSTRAP_SERVERS, value: "kafka:9092" }
+            - { name: BILLER_GRPC_TARGET, value: "biller:9090" }
+            - name: ADLEDGER_CLICK_TOKEN_SECRET
+              valueFrom: { secretKeyRef: { name: adledger-secrets, key: click-token-secret } }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 2
+            failureThreshold: 60
+          # 캠페인 스냅숏을 한 번 이상 받은 뒤에야 트래픽을 받는다.
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 3
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+          resources:
+            # HPA는 requests 대비 사용률로 계산하므로 CPU request를 반드시 적는다.
+            requests: { cpu: 250m, memory: 384Mi }
+            limits: { cpu: "1", memory: 640Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: collector
+spec:
+  type: NodePort
+  selector: { app: collector }
+  ports:
+    - { name: http, port: 8080, targetPort: http, nodePort: 30080 }
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: collector
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: collector }
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 60 }
+  behavior:
+    # 늘릴 때는 빨리, 줄일 때는 2분 동안 지켜본 뒤 천천히.
+    scaleUp:
+      stabilizationWindowSeconds: 0
+    scaleDown:
+      stabilizationWindowSeconds: 120
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: collector
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app: collector }
