@@ -17,8 +17,11 @@ import org.springframework.context.annotation.Import
 import org.springframework.context.annotation.Primary
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.kafka.KafkaContainer
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.net.ServerSocket
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -142,6 +145,15 @@ abstract class IntegrationTest {
     }
 
     companion object {
+        /** gRPC 서버가 뜰 포트. 테스트가 직접 붙어야 해서 빈 포트를 미리 잡아 둔다. */
+        val GRPC_PORT: Int = ServerSocket(0).use { it.localPort }
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun grpcPort(registry: DynamicPropertyRegistry) {
+            registry.add("spring.grpc.server.port") { GRPC_PORT }
+        }
+
         val KST: ZoneId = ZoneId.of("Asia/Seoul")
         val TODAY: LocalDate = LocalDate.of(2026, 11, 24)
         val NOON: Instant = TODAY.atTime(12, 0).atZone(KST).toInstant()

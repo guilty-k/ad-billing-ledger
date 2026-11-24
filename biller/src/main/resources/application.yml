@@ -29,6 +29,11 @@ spring:
       type: batch
       ack-mode: batch
       concurrency: 3
+  grpc:
+    server:
+      port: ${GRPC_PORT:9090}
+      shutdown:
+        grace-period: 20s
   lifecycle:
     timeout-per-shutdown-phase: 25s
 
