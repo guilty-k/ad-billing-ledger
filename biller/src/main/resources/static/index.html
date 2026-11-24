@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ad-billing-ledger 콘솔</title>
+<style>
+  /* 색은 역할 이름으로만 쓴다. 밝은 화면과 어두운 화면의 값은 여기 한곳에서 바뀐다. */
+  :root {
+    color-scheme: light;
+    --page: #f4f3f0;
+    --surface: #fcfcfb;
+    --text-primary: #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted: #898781;
+    --hairline: #e1e0d9;
+    --accent: #2a78d6;
+    --accent-track: #cde2fb;
+    --good: #0ca30c;
+    --good-text: #006300;
+    --warning: #fab219;
+    --serious: #ec835a;
+    --critical: #d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #121211;
+      --surface: #1a1a19;
+      --text-primary: #f0efec;
+      --text-secondary: #c3c2b7;
+      --text-muted: #898781;
+      --hairline: #2c2c2a;
+      --accent: #3987e5;
+      --accent-track: #0d366b;
+      --good-text: #0ca30c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: var(--page); color: var(--text-primary);
+    font: 14px/1.5 system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  }
+  main { max-width: 1160px; margin: 0 auto; display: grid; gap: 16px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  h2 { font-size: 14px; margin: 0; font-weight: 600; }
+  .muted { color: var(--text-muted); }
+  .secondary { color: var(--text-secondary); }
+  section { background: var(--surface); border: 1px solid var(--hairline); border-radius: 10px; padding: 16px 18px; }
+  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+
+  /* 숫자 요약: 맨 앞 하나만 크게, 나머지는 같은 크기의 타일 */
+  .figures { display: grid; grid-template-columns: 1.6fr repeat(4, 1fr); gap: 16px; align-items: end; }
+  .figure .label { color: var(--text-secondary); font-size: 12px; }
+  .figure .value { font-size: 22px; font-weight: 600; line-height: 1.2; }
+  .figure.hero .value { font-size: 48px; letter-spacing: -0.02em; }
+  .figure .note { color: var(--text-muted); font-size: 12px; }
+  @media (max-width: 860px) { .figures { grid-template-columns: 1fr 1fr; } .figure.hero { grid-column: 1 / -1; } }
+
+  /* 상태는 색만으로 말하지 않는다. 기호와 글자를 함께 쓴다. */
+  .status { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .status .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-muted); }
+  .status.good .dot { background: var(--good); }
+  .status.critical .dot { background: var(--critical); }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 500; font-size: 12px; color: var(--text-secondary); padding: 6px 8px; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+  td { padding: 8px; border-bottom: 1px solid var(--hairline); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .figures-col { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .scroll { overflow-x: auto; }
+  .empty { color: var(--text-muted); padding: 12px 8px; }
+
+  /* 예산 소진 미터: 채운 부분이 상태를 말하고, 빈 부분은 같은 색의 옅은 단계다. */
+  .meter { min-width: 180px; }
+  .meter .track { height: 8px; border-radius: 4px; background: var(--accent-track); overflow: hidden; }
+  .meter .fill { height: 100%; border-radius: 4px; background: var(--accent); min-width: 2px; }
+  .meter.warning .track { background: color-mix(in oklab, var(--warning) 28%, var(--surface)); }
+  .meter.warning .fill { background: var(--warning); }
+  .meter.full .track { background: color-mix(in oklab, var(--serious) 28%, var(--surface)); }
+  .meter.full .fill { background: var(--serious); }
+  .meter .caption { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; margin-top: 4px; }
+
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--hairline); font-size: 12px; color: var(--text-secondary); white-space: nowrap; }
+  button {
+    font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--hairline); background: var(--surface); color: var(--text-primary);
+  }
+  button:hover { border-color: var(--text-muted); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  ul.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  ul.checks li { display: flex; gap: 8px; align-items: baseline; }
+  .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .columns { grid-template-columns: 1fr; } }
+  #error { color: var(--critical); font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ad-billing-ledger 콘솔</h1>
+    <div class="muted"><span id="error"></span> <span id="updated"></span></div>
+  </header>
+
+  <section aria-label="요약">
+    <div class="figures" id="figures"></div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>캠페인 · 오늘 예산</h2><span class="muted" id="budget-date"></span></div>
+    <div class="scroll"><table>
+      <thead><tr>
+        <th>캠페인</th><th>상태</th><th class="num">단가</th><th>소진 / 한도</th>
+        <th class="num">과금 클릭</th><th class="num">무과금 클릭</th><th class="num">노출</th><th class="num">CTR</th><th></th>
+      </tr></thead>
+      <tbody id="campaigns"></tbody>
+    </table></div>
+  </section>
+
+  <div class="columns">
+    <section>
+      <div class="section-head"><h2>원장 불변식</h2><span id="invariant-status"></span></div>
+      <ul class="checks" id="invariants"></ul>
+    </section>
+    <section>
+      <div class="section-head"><h2>재집계</h2><button class="primary" id="reconcile">지금 재집계</button></div>
+      <div class="scroll"><table>
+        <thead><tr><th>실행</th><th>범위</th><th class="num">검사</th><th class="num">드리프트</th><th>내용</th></tr></thead>
+        <tbody id="reconciliations"></tbody>
+      </table></div>
+    </section>
+  </div>
+
+  <section>
+    <div class="section-head"><h2>최근 원장</h2><span class="muted">INSERT만 한다. 취소는 음수 행으로 남는다.</span></div>
+    <div class="scroll"><table>
+      <thead><tr>
+        <th>기록 시각</th><th>유형</th><th class="num">캠페인</th><th class="num">금액</th><th>사유</th><th>예산일</th><th>정산일</th><th>event_id</th><th></th>
+      </tr></thead>
+      <tbody id="ledger"></tbody>
+    </table></div>
+  </section>
+</main>
+
+<script>
+  const won = new Intl.NumberFormat('ko-KR');
+  const TYPE_LABEL = { CHARGE: '과금', UNBILLED: '무과금', REVERSAL: '취소' };
+  const two = (n) => String(n).padStart(2, '0');
+  const clock = (date) => `${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`;
+
+  /** 요소를 만든다. 글자는 textContent로만 넣는다(캠페인 이름 등은 입력받은 값이다). */
+  function h(tag, attrs, ...children) {
+    const el = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs || {})) {
+      if (key === 'onclick') el.addEventListener('click', value);
+      else if (value !== null && value !== undefined) el.setAttribute(key, value);
+    }
+    for (const child of children) el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+    return el;
+  }
+
+  async function api(path, options) {
+    const response = await fetch(path, options);
+    if (!response.ok) throw new Error(`${path} → ${response.status}`);
+    return response.json();
+  }
+
+  function post(path, body) {
+    return api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : null });
+  }
+
+  function status(ok, text) {
+    return h('span', { class: `status ${ok ? 'good' : 'critical'}` }, h('span', { class: 'dot', 'aria-hidden': 'true' }), `${ok ? '✓' : '✕'} ${text}`);
+  }
+
+  function figure(label, value, note, hero) {
+    return h('div', { class: hero ? 'figure hero' : 'figure' },
+      h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'note' }, note || ''));
+  }
+
+  function meter(spent, limit) {
+    const ratio = limit > 0 ? Math.min(spent / limit, 1) : 0;
+    const percent = Math.round(ratio * 100);
+    const remaining = limit - spent;
+    const level = ratio >= 1 ? 'full' : ratio >= 0.9 ? 'warning' : '';
+    const state = ratio >= 1 ? '소진' : ratio >= 0.9 ? '거의 소진' : `${won.format(remaining)}원 남음`;
+    const description = `소진 ${won.format(spent)}원 / 한도 ${won.format(limit)}원 (${percent}%)`;
+    return h('div', { class: `meter ${level}`, role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': limit, 'aria-valuenow': spent, 'aria-label': description, title: description },
+      h('div', { class: 'track' }, h('div', { class: 'fill', style: `width:${ratio * 100}%` })),
+      h('div', { class: 'caption' }, h('span', {}, `${won.format(spent)} / ${won.format(limit)}원`), h('span', {}, `${percent}% · ${state}`)));
+  }
+
+  function renderFigures(report, settlements) {
+    const t = report.totals;
+    document.getElementById('figures').replaceChildren(
+      figure('순 과금액', `${won.format(t.netKrw)}원`, '원장 합계(과금 − 취소)', true),
+      figure('과금 클릭', won.format(t.chargedClicks), '한도 안에서 과금'),
+      figure('무과금 클릭', won.format(t.unbilledClicks), '예산 초과분, 0원 기록'),
+      figure('취소', won.format(t.reversals), '음수 행으로 기록'),
+      figure('정산 마감', settlements.closedThrough === '2000-01-01' ? '없음' : settlements.closedThrough, '이 날짜까지 확정'));
+  }
+
+  function renderCampaigns(campaigns) {
+    const body = document.getElementById('campaigns');
+    if (campaigns.length === 0) {
+      body.replaceChildren(h('tr', {}, h('td', { colspan: 9, class: 'empty' }, '캠페인이 없다. POST /v1/campaigns 로 만든다.')));
+      return;
+    }
+    document.getElementById('budget-date').textContent = `예산일 ${campaigns[0].today.budgetDate} (KST)`;
+    body.replaceChildren(...campaigns.map((c) => {
+      const t = c.today;
+      const ctr = t.impressions > 0 ? `${((t.chargedClicks + t.unbilledClicks) / t.impressions * 100).toFixed(1)}%` : '–';
+      const active = c.status === 'ACTIVE';
+      return h('tr', {},
+        h('td', {}, h('div', {}, c.name), h('div', { class: 'muted' }, `#${c.id} · ${c.pacingMode === 'EVEN' ? '고르게' : '바로'}${c.frequencyCapPerDay ? ` · 유저당 ${c.frequencyCapPerDay}회` : ''}`)),
+        h('td', {}, h('span', { class: 'tag' }, active ? '집행 중' : '일시 중지')),
+        h('td', { class: 'num' }, `${won.format(c.cpcKrw)}원`),
+        h('td', {}, meter(t.spentKrw, t.limitKrw)),
+        h('td', { class: 'num' }, won.format(t.chargedClicks)),
+        h('td', { class: 'num' }, won.format(t.unbilledClicks)),
+        h('td', { class: 'num' }, won.format(t.impressions)),
+        h('td', { class: 'num' }, ctr),
+        h('td', { class: 'num' }, h('button', { onclick: () => setStatus(c.id, active ? 'PAUSED' : 'ACTIVE') }, active ? '일시 중지' : '재개')));
+    }));
+  }
+
+  function renderInvariants(report) {
+    const passed = report.invariants.filter((i) => i.ok).length;
+    document.getElementById('invariant-status').replaceChildren(status(report.ok, `${passed}/${report.invariants.length} 통과`));
+    document.getElementById('invariants').replaceChildren(...report.invariants.map((i) =>
+      h('li', {}, status(i.ok, i.ok ? '' : `위반 ${i.violations}건`), h('span', { class: i.ok ? 'secondary' : '' }, i.description))));
+  }
+
+  function renderReconciliations(runs) {
+    const body = document.getElementById('reconciliations');
+    if (runs.length === 0) {
+      body.replaceChildren(h('tr', {}, h('td', { colspan: 5, class: 'empty' }, '아직 실행한 적이 없다.')));
+      return;
+    }
+    body.replaceChildren(...runs.map((run) => {
+      const detail = run.drifts.map((d) => `${d.kind === 'BUDGET_SPENT' ? `캠페인 #${d.campaignId} 잔액` : `광고주 #${d.advertiserId} 정산`} ${won.format(d.derivedKrw)} → 원장 ${won.format(d.ledgerKrw)}원 (${d.corrected ? '보정' : '기록만'})`).join(', ');
+      return h('tr', {},
+        h('td', { class: 'num' }, `#${run.id}`),
+        h('td', {}, run.fromDate === run.toDate ? run.toDate : `${run.fromDate} ~ ${run.toDate}`),
+        h('td', { class: 'num' }, won.format(run.checked)),
+        h('td', { class: 'num' }, won.format(run.driftCount)),
+        h('td', {}, run.driftCount === 0 ? status(true, '일치') : h('span', {}, detail)));
+    }));
+  }
+
+  function renderLedger(entries) {
+    const body = document.getElementById('ledger');
+    if (entries.length === 0) {
+      body.replaceChildren(h('tr', {}, h('td', { colspan: 9, class: 'empty' }, '원장이 비어 있다.')));
+      return;
+    }
+    const reversed = new Set(entries.filter((e) => e.type === 'REVERSAL').map((e) => e.eventId));
+    body.replaceChildren(...entries.map((e) => h('tr', {},
+      h('td', { class: 'figures-col' }, clock(new Date(e.recordedAt))),
+      h('td', {}, h('span', { class: 'tag' }, TYPE_LABEL[e.type] || e.type)),
+      h('td', { class: 'num' }, `#${e.campaignId}`),
+      h('td', { class: 'num' }, `${won.format(e.amountKrw)}원`),
+      h('td', { class: 'secondary' }, e.reason || ''),
+      h('td', { class: 'figures-col' }, e.budgetDate),
+      h('td', { class: 'figures-col' }, e.settlementDate),
+      h('td', { class: 'mono', title: e.eventId }, e.eventId.slice(0, 20) + (e.eventId.length > 20 ? '…' : '')),
+      h('td', { class: 'num' }, e.type === 'CHARGE' && !reversed.has(e.eventId) ? h('button', { onclick: () => reverse(e.eventId) }, '취소') : ''))));
+  }
+
+  async function refresh() {
+    try {
+      const [campaigns, report, ledger, runs, settlements] = await Promise.all([
+        api('/v1/campaigns'), api('/v1/invariants'), api('/v1/ledger?limit=15'), api('/v1/reconciliations?limit=5'), api('/v1/settlements'),
+      ]);
+      renderFigures(report, settlements);
+      renderCampaigns(campaigns);
+      renderInvariants(report);
+      renderReconciliations(runs);
+      renderLedger(ledger);
+      document.getElementById('error').textContent = '';
+      document.getElementById('updated').textContent = `${clock(new Date())} 기준 · 2초마다 새로 고침`;
+    } catch (e) {
+      document.getElementById('error').textContent = `불러오지 못했다: ${e.message}`;
+    }
+  }
+
+  async function act(action) {
+    try { await action(); } catch (e) { document.getElementById('error').textContent = `실패: ${e.message}`; }
+    await refresh();
+  }
+
+  function reverse(eventId) {
+    if (!confirm(`이 과금을 취소한다.\n${eventId}`)) return;
+    act(() => post('/v1/reversals', { eventId, reason: 'INVALID_CLICK' }));
+  }
+
+  function setStatus(id, next) {
+    act(() => api(`/v1/campaigns/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: next }) }));
+  }
+
+  document.getElementById('reconcile').addEventListener('click', () => act(() => post('/v1/reconciliations')));
+  refresh();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>
