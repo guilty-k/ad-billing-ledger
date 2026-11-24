@@ -49,7 +49,7 @@ class ClickCollector(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun collect(encodedToken: String): ClickResult {
+    fun collect(encodedToken: String, userAgent: String? = null): ClickResult {
         val token = tokens.decode(encodedToken) ?: return counted(ClickResult.Invalid)
         val now = clock.instant()
         if (!now.isBefore(Instant.ofEpochMilli(token.expiresAtMs))) return counted(ClickResult.Expired(token.landingUrl))
@@ -72,6 +72,7 @@ class ClickCollector(
             .setPriceKrw(token.priceKrw)
             .setOccurredAtMs(now.toEpochMilli())
             .setPlacementId(token.placementId)
+            .setDeviceType(deviceTypeOf(userAgent))
             .build()
         val record = ProducerRecord(Topics.CLICK, token.campaignId.toString(), event.toByteArray())
         record.headers().add(Topics.HEADER_MESSAGE_TYPE, ClickEvent.getDescriptor().fullName.toByteArray())
@@ -97,5 +98,14 @@ class ClickCollector(
 
     companion object {
         fun eventIdOf(token: ClickToken): String = "clk_${token.impressionId}"
+
+        /** User-Agent로 기기 종류를 거칠게 나눈다. 분석용 참고값이고 과금 판단에는 쓰지 않는다. */
+        fun deviceTypeOf(userAgent: String?): String = when {
+            userAgent.isNullOrBlank() -> "unknown"
+            MOBILE.containsMatchIn(userAgent) -> "mobile"
+            else -> "desktop"
+        }
+
+        private val MOBILE = Regex("Mobi|Android|iPhone|iPad", RegexOption.IGNORE_CASE)
     }
 }

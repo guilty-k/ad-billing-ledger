@@ -25,4 +25,7 @@ message ClickEvent {
   // 클릭 발생 시각(epoch millis). 예산 귀속일은 이 값의 KST 날짜다.
   int64 occurred_at_ms = 7;
   string placement_id = 8;
+  // 클릭한 기기 종류: "mobile" | "desktop" | "unknown".
+  // 비어 있으면 이 필드가 생기기 전의 프로듀서가 보낸 이벤트다. 과금에는 쓰지 않는다.
+  string device_type = 9;
 }

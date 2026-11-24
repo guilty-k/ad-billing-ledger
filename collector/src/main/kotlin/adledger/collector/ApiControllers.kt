@@ -9,6 +9,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
@@ -48,8 +49,11 @@ class ApiControllers(
 
     /** 클릭을 기록하고 랜딩 페이지로 보낸다. 같은 주소를 다시 호출해도 과금은 한 번이다. */
     @GetMapping("/clicks")
-    fun click(@RequestParam("t") token: String): ResponseEntity<Void> =
-        when (val result = clicks.collect(token)) {
+    fun click(
+        @RequestParam("t") token: String,
+        @RequestHeader(HttpHeaders.USER_AGENT, required = false) userAgent: String?,
+    ): ResponseEntity<Void> =
+        when (val result = clicks.collect(token, userAgent)) {
             is ClickResult.Accepted -> redirect(result.landingUrl)
             is ClickResult.Expired -> redirect(result.landingUrl)
             ClickResult.Invalid -> ResponseEntity.badRequest().build()
