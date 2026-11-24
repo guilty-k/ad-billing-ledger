@@ -51,6 +51,11 @@ management:
       probes:
         enabled: true
       show-details: always
+      group:
+        # 트래픽을 받을 준비: DB 없이는 어떤 요청도 처리할 수 없으므로 포함한다.
+        # liveness에는 넣지 않는다. 재시작해도 DB가 돌아오지 않고, 재시작만 번진다.
+        readiness:
+          include: readinessState,db
 
 adledger:
   zone: Asia/Seoul
