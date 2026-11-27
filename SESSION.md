@@ -1,6 +1,6 @@
 # 세션 기록
 
-세션: session_01DHBaNy2L8yPqNPQwjM7dib
+세션: local_2540ddee-f49f-40e3-a940-cf2877239a1d
 
 다음에 이 작품을 이어서 할 세션이 이 파일만 읽고 이어갈 수 있게 유지한다.
 
