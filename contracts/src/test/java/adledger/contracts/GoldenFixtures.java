@@ -24,6 +24,7 @@ public final class GoldenFixtures {
                 .setPriceKrw(350)
                 .setOccurredAtMs(1_795_000_000_000L)
                 .setPlacementId("search-top")
+                .setDeviceType("mobile")
                 .build();
     }
 

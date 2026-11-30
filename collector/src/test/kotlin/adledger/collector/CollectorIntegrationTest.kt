@@ -4,6 +4,7 @@ import adledger.collector.budget.BudgetCounters
 import adledger.collector.budget.Reservation
 import adledger.collector.budget.SpendView
 import adledger.collector.campaign.CampaignCatalog
+import adledger.collector.click.ClickCollector
 import adledger.collector.campaign.Pacing
 import adledger.collector.campaign.ServingCampaign
 import adledger.collector.support.Fixtures
@@ -97,6 +98,22 @@ class CollectorIntegrationTest {
         assertThat(event.advertiserId).isEqualTo(77)
         assertThat(event.userId).isEqualTo("user-1")
         assertThat(event.occurredAtMs).isEqualTo(NOON.toEpochMilli())
+        assertThat(event.deviceType).isEqualTo("desktop") // 테스트 클라이언트의 User-Agent
+    }
+
+    @Test
+    fun `클릭한 기기 종류를 User-Agent로 나눠 이벤트에 싣는다`() {
+        val campaign = serving(Fixtures.campaign())
+        val clickUrl = serve("user-1").body!!["clickUrl"] as String
+
+        http.get().uri(clickUrl)
+            .header("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148")
+            .retrieve().toBodilessEntity()
+
+        assertThat(clickEvents(campaign, expected = 1).single().deviceType).isEqualTo("mobile")
+        assertThat(ClickCollector.deviceTypeOf(null)).isEqualTo("unknown")
+        assertThat(ClickCollector.deviceTypeOf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).isEqualTo("desktop")
+        assertThat(ClickCollector.deviceTypeOf("Mozilla/5.0 (Linux; Android 15; Pixel 9)")).isEqualTo("mobile")
     }
 
     @Test

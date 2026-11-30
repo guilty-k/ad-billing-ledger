@@ -6,6 +6,8 @@ import adledger.biller.support.IntegrationTest
 import adledger.contracts.Topics
 import adledger.contracts.events.v1.ClickEvent
 import adledger.contracts.events.v1.ImpressionEvent
+import com.google.protobuf.ByteString
+import com.google.protobuf.UnknownFieldSet
 import org.apache.kafka.clients.admin.AdminClient
 import org.apache.kafka.clients.admin.OffsetSpec
 import org.apache.kafka.clients.consumer.ConsumerConfig
@@ -122,6 +124,28 @@ class ClickPipelineTest : IntegrationTest() {
     }
 
     @Test
+    fun `필드가 추가되기 전·후·그보다 새로운 프로듀서의 이벤트가 섞여 있어도 모두 한 번씩 과금한다`() {
+        val campaign = campaign(cpcKrw = 100)
+        // ① device_type이 생기기 전의 프로듀서: 필드가 아예 실리지 않는다(기준선 0001과 같은 바이트 모양).
+        val old = List(10) { clickEvent(campaign) }
+        // ② 지금의 프로듀서: device_type을 채운다.
+        val current = List(10) { clickEvent(campaign).toBuilder().setDeviceType("mobile").build() }
+        // ③ 이 컨슈머보다 새로운 프로듀서: 아직 모르는 20번 필드를 보낸다.
+        val unknownField = UnknownFieldSet.newBuilder()
+            .addField(20, UnknownFieldSet.Field.newBuilder().addLengthDelimited(ByteString.copyFromUtf8("future")).build())
+            .build()
+        val newer = List(10) { clickEvent(campaign).toBuilder().setDeviceType("desktop").setUnknownFields(unknownField).build() }
+        assertThat(old.first().toByteArray().size).isLessThan(current.first().toByteArray().size)
+
+        publish((old + current + newer).shuffled())
+
+        await().atMost(Duration.ofSeconds(30)).untilAsserted { assertThat(ledgerCount(campaign, "CHARGE")).isEqualTo(30) }
+        assertThat(spent(campaign)).isEqualTo(3_000)
+        assertThat(readDeadLetters(wait = Duration.ofSeconds(3)) { it == campaign.id.toString() }).isEmpty()
+        assertInvariantsHold()
+    }
+
+    @Test
     fun `노출 이벤트를 캠페인·날짜별로 센다`() {
         val campaign = campaign()
         repeat(7) {
@@ -194,7 +218,7 @@ class ClickPipelineTest : IntegrationTest() {
     }
 
     /** DLT를 처음부터 읽어 키 → 사유 헤더를 모은다. */
-    private fun readDeadLetters(keyFilter: (String) -> Boolean): Map<String, String> {
+    private fun readDeadLetters(wait: Duration = Duration.ofSeconds(20), keyFilter: (String) -> Boolean): Map<String, String> {
         val properties = kafkaAdmin.configurationProperties + mapOf(
             ConsumerConfig.GROUP_ID_CONFIG to "test-${UUID.randomUUID()}",
             ConsumerConfig.AUTO_OFFSET_RESET_CONFIG to "earliest",
@@ -204,7 +228,7 @@ class ClickPipelineTest : IntegrationTest() {
         val found = HashMap<String, String>()
         KafkaConsumer<String, ByteArray>(properties).use { consumer ->
             consumer.subscribe(listOf(Topics.CLICK_DLT))
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
+            val deadline = System.nanoTime() + wait.toNanos()
             while (found.size < 4 && System.nanoTime() < deadline) {
                 consumer.poll(Duration.ofMillis(300)).forEach { record ->
                     val key = record.key() ?: return@forEach
