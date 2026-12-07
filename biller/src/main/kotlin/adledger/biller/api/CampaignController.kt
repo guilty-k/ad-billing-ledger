@@ -68,6 +68,7 @@ data class CampaignView(
         val chargedClicks: Long,
         val unbilledClicks: Long,
         val impressions: Long,
+        val reversedKrw: Long,
     )
 
     companion object {
@@ -84,7 +85,7 @@ data class CampaignView(
             startAt = campaign.startAt,
             endAt = campaign.endAt,
             today = day?.let {
-                Today(it.budgetDate, it.limitKrw, it.spentKrw, it.limitKrw - it.spentKrw, it.chargedClicks, it.unbilledClicks, it.impressions)
+                Today(it.budgetDate, it.limitKrw, it.spentKrw, it.limitKrw - it.spentKrw, it.chargedClicks, it.unbilledClicks, it.impressions, it.reversedKrw)
             },
         )
     }

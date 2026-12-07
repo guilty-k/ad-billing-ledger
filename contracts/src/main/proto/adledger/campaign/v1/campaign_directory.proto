@@ -35,6 +35,10 @@ message Campaign {
   PacingMode pacing_mode = 10;
   // 원장 기준 오늘 과금액. Redis 카운터가 유실돼도 이 값이 하한이 된다.
   int64 ledger_spent_krw = 11;
+  // 원장 기준 오늘 취소된 과금액(양수). ledger_spent_krw에는 이미 빠져 있다.
+  // collector는 자기 소진 카운터(받은 클릭을 전부 더한 값)에서 이 값을 빼고 본다.
+  // 0이면 취소가 없었거나 이 필드가 생기기 전의 biller가 보낸 스냅숏이다. 어느 쪽이든 빼지 않는 것이 맞다.
+  int64 ledger_reversed_krw = 12;
 }
 
 enum PacingMode {

@@ -67,6 +67,7 @@ object Fixtures {
         frequencyCapPerDay: Int = 0,
         pacing: Pacing = Pacing.ASAP,
         ledgerSpentKrw: Long = 0,
+        ledgerReversedKrw: Long = 0,
         startAt: Instant = NOON.minus(Duration.ofDays(30)),
         endAt: Instant = NOON.plus(Duration.ofDays(30)),
     ) = ServingCampaign(
@@ -81,6 +82,7 @@ object Fixtures {
         endAt = endAt,
         pacing = pacing,
         ledgerSpentKrw = ledgerSpentKrw,
+        ledgerReversedKrw = ledgerReversedKrw,
     )
 
     fun snapshot(vararg campaigns: ServingCampaign, receivedAt: Instant = NOON, budgetDate: LocalDate = TODAY) =

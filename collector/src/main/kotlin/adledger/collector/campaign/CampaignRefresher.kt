@@ -61,6 +61,7 @@ class CampaignDirectoryClient(
                 // 모르는 값(나중에 추가된 방식)이 오면 보수적으로 고르게 쓰는 쪽을 택한다.
                 pacing = if (it.pacingMode == PacingMode.PACING_MODE_ASAP) Pacing.ASAP else Pacing.EVEN,
                 ledgerSpentKrw = it.ledgerSpentKrw,
+                ledgerReversedKrw = it.ledgerReversedKrw,
             )
         },
         budgetDate = LocalDate.parse(response.budgetDate),

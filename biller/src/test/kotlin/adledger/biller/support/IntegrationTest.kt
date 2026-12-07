@@ -134,6 +134,13 @@ abstract class IntegrationTest {
             .query(Long::class.java)
             .single()
 
+    protected fun reversed(campaign: Campaign, date: LocalDate = TODAY): Long =
+        jdbc.sql("SELECT COALESCE(SUM(reversed_krw), 0) FROM budget_day WHERE campaign_id = :id AND budget_date = :date")
+            .param("id", campaign.id)
+            .param("date", date)
+            .query(Long::class.java)
+            .single()
+
     protected fun ledgerCount(campaign: Campaign, type: String? = null): Long =
         jdbc.sql("SELECT COUNT(*) FROM ledger_entry WHERE campaign_id = :id AND (CAST(:type AS TEXT) IS NULL OR entry_type = :type)")
             .param("id", campaign.id)

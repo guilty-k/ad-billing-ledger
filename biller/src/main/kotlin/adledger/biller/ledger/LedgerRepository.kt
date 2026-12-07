@@ -59,14 +59,15 @@ class LedgerRepository(
             """
             SELECT COALESCE(SUM(amount_krw), 0) AS spent,
                    COUNT(*) FILTER (WHERE entry_type = 'CHARGE') AS charged,
-                   COUNT(*) FILTER (WHERE entry_type = 'UNBILLED') AS unbilled
+                   COUNT(*) FILTER (WHERE entry_type = 'UNBILLED') AS unbilled,
+                   COALESCE(-SUM(amount_krw) FILTER (WHERE entry_type = 'REVERSAL'), 0) AS reversed
             FROM ledger_entry
             WHERE campaign_id = :campaignId AND budget_date = :budgetDate
             """,
         )
             .param("campaignId", key.campaignId)
             .param("budgetDate", key.budgetDate)
-            .query { rs, _ -> BudgetTotals(rs.getLong("spent"), rs.getLong("charged"), rs.getLong("unbilled")) }
+            .query { rs, _ -> BudgetTotals(rs.getLong("spent"), rs.getLong("charged"), rs.getLong("unbilled"), rs.getLong("reversed")) }
             .single()
 
     private fun params(entry: NewLedgerEntry) = MapSqlParameterSource()
@@ -120,4 +121,4 @@ class LedgerRepository(
     }
 }
 
-data class BudgetTotals(val spentKrw: Long, val chargedClicks: Long, val unbilledClicks: Long)
+data class BudgetTotals(val spentKrw: Long, val chargedClicks: Long, val unbilledClicks: Long, val reversedKrw: Long)

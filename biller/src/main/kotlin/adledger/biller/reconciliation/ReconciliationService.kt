@@ -12,7 +12,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
-enum class DriftKind { BUDGET_SPENT, SETTLEMENT_TOTAL }
+enum class DriftKind { BUDGET_SPENT, BUDGET_REVERSED, SETTLEMENT_TOTAL }
 
 data class Drift(
     val kind: DriftKind,
@@ -38,7 +38,7 @@ data class ReconciliationRun(
 /**
  * 재집계. 원장(정본)을 다시 더해 파생값과 대조한다.
  *
- * - budget_day.spent_krw ≠ 원장 합계 → 원장 기준으로 고치고 기록한다.
+ * - budget_day.spent_krw ≠ 원장 합계, budget_day.reversed_krw ≠ 원장의 취소 합계 → 원장 기준으로 고치고 기록한다.
  * - 마감된 settlement.net_krw ≠ 원장 합계 → 고치지 않고 기록만 한다. 마감 금액은 이미 광고주에게 나간 숫자라 사람이 봐야 한다.
  *
  * 정상이라면 드리프트는 0건이다. 0이 아니면 코드나 운영 중 수작업에 문제가 있다는 신호다.
@@ -67,7 +67,7 @@ class ReconciliationService(
             .query(Int::class.java)
             .single()
 
-        val drifts = budgetCandidates(from, to).mapNotNull { key -> reconcileBudget(runId, key) } + settlementDrifts(runId)
+        val drifts = budgetCandidates(from, to).flatMap { key -> reconcileBudget(runId, key) } + settlementDrifts(runId)
 
         if (drifts.isNotEmpty()) {
             driftCounter.increment(drifts.size.toDouble())
@@ -106,13 +106,15 @@ class ReconciliationService(
             SELECT campaign_id, budget_date
             FROM budget_day b
             FULL JOIN (
-                SELECT campaign_id, budget_date, SUM(amount_krw) AS ledger_krw
+                SELECT campaign_id, budget_date, SUM(amount_krw) AS ledger_krw,
+                       COALESCE(-SUM(amount_krw) FILTER (WHERE entry_type = 'REVERSAL'), 0) AS reversed_krw
                 FROM ledger_entry
                 WHERE budget_date BETWEEN :from AND :to
                 GROUP BY campaign_id, budget_date
             ) l USING (campaign_id, budget_date)
             WHERE budget_date BETWEEN :from AND :to
-              AND COALESCE(b.spent_krw, -1) <> COALESCE(l.ledger_krw, 0)
+              AND (COALESCE(b.spent_krw, -1) <> COALESCE(l.ledger_krw, 0)
+                   OR COALESCE(b.reversed_krw, 0) <> COALESCE(l.reversed_krw, 0))
             ORDER BY campaign_id, budget_date
             """,
         )
@@ -122,16 +124,23 @@ class ReconciliationService(
             .list()
 
     /** 과금과 같은 행 잠금을 잡고 다시 확인한 뒤 고친다. */
-    private fun reconcileBudget(runId: Long, key: BudgetKey): Drift? = transactions.execute {
+    private fun reconcileBudget(runId: Long, key: BudgetKey): List<Drift> = transactions.execute {
         val budget = budgets.lock(key, limitIfAbsent = 0)
         val totals = ledger.sumByBudgetKey(key)
-        if (budget.spentKrw == totals.spentKrw) return@execute null
+        val spentDrifted = budget.spentKrw != totals.spentKrw
+        val reversedDrifted = budget.reversedKrw != totals.reversedKrw
+        if (!spentDrifted && !reversedDrifted) return@execute emptyList()
 
         // 원장 합계가 한도를 넘는다면 과금 로직 자체가 틀린 것이다. 파생값을 덮어써 숨기지 않는다.
         val correctable = totals.spentKrw in 0..budget.limitKrw
         if (correctable) budgets.overwrite(key, totals)
-        record(runId, Drift(DriftKind.BUDGET_SPENT, key.campaignId, null, key.budgetDate, totals.spentKrw, budget.spentKrw, correctable))
-    }
+        listOfNotNull(
+            Drift(DriftKind.BUDGET_SPENT, key.campaignId, null, key.budgetDate, totals.spentKrw, budget.spentKrw, correctable)
+                .takeIf { spentDrifted },
+            Drift(DriftKind.BUDGET_REVERSED, key.campaignId, null, key.budgetDate, totals.reversedKrw, budget.reversedKrw, correctable)
+                .takeIf { reversedDrifted },
+        ).map { record(runId, it) }
+    } ?: emptyList()
 
     private fun settlementDrifts(runId: Long): List<Drift> =
         jdbc.sql(

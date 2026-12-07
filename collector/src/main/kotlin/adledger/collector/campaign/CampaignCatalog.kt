@@ -22,6 +22,8 @@ data class ServingCampaign(
     val pacing: Pacing,
     /** 원장 기준 과금액. [CampaignSnapshot.budgetDate]의 값이다. */
     val ledgerSpentKrw: Long,
+    /** 원장 기준 취소액(양수). 같은 예산일의 값이고 [ledgerSpentKrw]에는 이미 빠져 있다. */
+    val ledgerReversedKrw: Long = 0,
 ) {
     fun isRunningAt(now: Instant): Boolean = !now.isBefore(startAt) && now.isBefore(endAt)
 }

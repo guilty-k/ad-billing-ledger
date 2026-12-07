@@ -81,6 +81,18 @@ class InvariantChecker(private val jdbc: JdbcClient) {
                 """,
             ),
             Check(
+                "derived_reversed_matches_ledger",
+                "파생 취소액(budget_day.reversed_krw)은 원장의 취소 합계와 같다",
+                """
+                SELECT COUNT(*) FROM budget_day b
+                FULL JOIN (
+                    SELECT campaign_id, budget_date, -SUM(amount_krw) AS reversed_krw
+                    FROM ledger_entry WHERE entry_type = 'REVERSAL' GROUP BY campaign_id, budget_date
+                ) l USING (campaign_id, budget_date)
+                WHERE COALESCE(b.reversed_krw, 0) <> COALESCE(l.reversed_krw, 0)
+                """,
+            ),
+            Check(
                 "reversal_matches_charge",
                 "취소는 원래 과금액과 크기가 같고 부호만 반대다",
                 """

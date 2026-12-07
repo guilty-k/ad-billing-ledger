@@ -28,13 +28,14 @@ class BudgetRepository(private val jdbc: JdbcClient) {
 
     fun lockExisting(key: BudgetKey): BudgetDay? = selectForUpdate(key)
 
-    fun apply(key: BudgetKey, spentDelta: Long, chargedDelta: Int, unbilledDelta: Int) {
+    fun apply(key: BudgetKey, spentDelta: Long, chargedDelta: Int, unbilledDelta: Int, reversedDelta: Long = 0) {
         jdbc.sql(
             """
             UPDATE budget_day
             SET spent_krw = spent_krw + :spent,
                 charged_clicks = charged_clicks + :charged,
                 unbilled_clicks = unbilled_clicks + :unbilled,
+                reversed_krw = reversed_krw + :reversed,
                 updated_at = now()
             WHERE campaign_id = :campaignId AND budget_date = :budgetDate
             """,
@@ -42,6 +43,7 @@ class BudgetRepository(private val jdbc: JdbcClient) {
             .param("spent", spentDelta)
             .param("charged", chargedDelta)
             .param("unbilled", unbilledDelta)
+            .param("reversed", reversedDelta)
             .param("campaignId", key.campaignId)
             .param("budgetDate", key.budgetDate)
             .update()
@@ -51,13 +53,15 @@ class BudgetRepository(private val jdbc: JdbcClient) {
         jdbc.sql(
             """
             UPDATE budget_day
-            SET spent_krw = :spent, charged_clicks = :charged, unbilled_clicks = :unbilled, updated_at = now()
+            SET spent_krw = :spent, charged_clicks = :charged, unbilled_clicks = :unbilled,
+                reversed_krw = :reversed, updated_at = now()
             WHERE campaign_id = :campaignId AND budget_date = :budgetDate
             """,
         )
             .param("spent", totals.spentKrw)
             .param("charged", totals.chargedClicks)
             .param("unbilled", totals.unbilledClicks)
+            .param("reversed", totals.reversedKrw)
             .param("campaignId", key.campaignId)
             .param("budgetDate", key.budgetDate)
             .update()
@@ -83,14 +87,14 @@ class BudgetRepository(private val jdbc: JdbcClient) {
     private fun selectForUpdate(key: BudgetKey): BudgetDay? =
         jdbc.sql(
             """
-            SELECT limit_krw, spent_krw FROM budget_day
+            SELECT limit_krw, spent_krw, reversed_krw FROM budget_day
             WHERE campaign_id = :campaignId AND budget_date = :budgetDate
             FOR UPDATE
             """,
         )
             .param("campaignId", key.campaignId)
             .param("budgetDate", key.budgetDate)
-            .query { rs, _ -> BudgetDay(key, rs.getLong("limit_krw"), rs.getLong("spent_krw")) }
+            .query { rs, _ -> BudgetDay(key, rs.getLong("limit_krw"), rs.getLong("spent_krw"), rs.getLong("reversed_krw")) }
             .optional()
             .orElse(null)
 }

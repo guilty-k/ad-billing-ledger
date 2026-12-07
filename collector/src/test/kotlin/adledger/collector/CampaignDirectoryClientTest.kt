@@ -60,7 +60,10 @@ class CampaignDirectoryClientTest {
 
     @Test
     fun `biller가 내려 준 스냅숏으로 카탈로그를 바꾼다`() {
-        directory.campaigns = listOf(campaign(id = 1, pacing = PacingMode.PACING_MODE_ASAP), campaign(id = 2, pacing = PacingMode.PACING_MODE_EVEN))
+        directory.campaigns = listOf(
+            campaign(id = 1, pacing = PacingMode.PACING_MODE_ASAP).toBuilder().setLedgerReversedKrw(150).build(),
+            campaign(id = 2, pacing = PacingMode.PACING_MODE_EVEN),
+        )
 
         client.refresh()
 
@@ -73,8 +76,11 @@ class CampaignDirectoryClientTest {
             assertThat(cpcKrw).isEqualTo(120)
             assertThat(dailyBudgetKrw).isEqualTo(50_000)
             assertThat(ledgerSpentKrw).isEqualTo(700)
+            assertThat(ledgerReversedKrw).isEqualTo(150)
             assertThat(frequencyCapPerDay).isEqualTo(3)
         }
+        // 취소액 필드가 없는 응답(이 필드가 생기기 전의 biller)은 0으로 읽힌다.
+        assertThat(snapshot.campaigns.last().ledgerReversedKrw).isZero()
     }
 
     @Test

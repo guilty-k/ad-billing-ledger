@@ -56,7 +56,7 @@ class ReversalService(
                 reversesEntryId = original.id,
             ),
         )
-        budgets.apply(key, spentDelta = -original.amountKrw, chargedDelta = 0, unbilledDelta = 0)
+        budgets.apply(key, spentDelta = -original.amountKrw, chargedDelta = 0, unbilledDelta = 0, reversedDelta = original.amountKrw)
         return ReversalResult.Reversed(checkNotNull(ledger.findByKey(reversalKey)))
     }
 }

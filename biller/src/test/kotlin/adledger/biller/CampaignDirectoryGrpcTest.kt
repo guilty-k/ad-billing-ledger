@@ -2,6 +2,7 @@ package adledger.biller
 
 import adledger.biller.campaign.CampaignStatus
 import adledger.biller.ledger.BillingService
+import adledger.biller.ledger.ReversalService
 import adledger.biller.support.IntegrationTest
 import adledger.contracts.campaign.v1.CampaignDirectoryGrpc
 import adledger.contracts.campaign.v1.ListActiveCampaignsRequest
@@ -21,6 +22,9 @@ class CampaignDirectoryGrpcTest : IntegrationTest() {
     @Autowired
     lateinit var billing: BillingService
 
+    @Autowired
+    lateinit var reversals: ReversalService
+
     private lateinit var channel: ManagedChannel
 
     @BeforeEach
@@ -39,7 +43,9 @@ class CampaignDirectoryGrpcTest : IntegrationTest() {
         val paused = campaign()
         campaigns.update(paused.id, null, CampaignStatus.PAUSED)
         val ended = campaign()
-        billing.recordClicks(List(7) { click(serving) })
+        val clicks = List(8) { click(serving) }
+        billing.recordClicks(clicks)
+        reversals.reverse(clicks.first().eventId, "INVALID_CLICK")
         clock.advance(Duration.ofSeconds(1))
         jdbc.sql("UPDATE campaign SET end_at = :end WHERE id = :id")
             .param("end", clock.instant().minusSeconds(1).atOffset(java.time.ZoneOffset.UTC))
@@ -58,6 +64,7 @@ class CampaignDirectoryGrpcTest : IntegrationTest() {
         assertThat(only.cpcKrw).isEqualTo(100)
         assertThat(only.dailyBudgetKrw).isEqualTo(5_000)
         assertThat(only.ledgerSpentKrw).isEqualTo(700)
+        assertThat(only.ledgerReversedKrw).isEqualTo(100)
         assertThat(only.pacingMode).isEqualTo(PacingMode.PACING_MODE_ASAP)
         assertThat(only.landingUrl).isEqualTo("https://example.com/landing")
     }
