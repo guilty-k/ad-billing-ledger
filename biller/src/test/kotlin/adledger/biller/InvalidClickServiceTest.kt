@@ -5,9 +5,11 @@ import adledger.biller.invalidclick.InvalidClickService
 import adledger.biller.ledger.BillingService
 import adledger.biller.ledger.ClickCharge
 import adledger.biller.settlement.SettlementService
+import adledger.biller.support.BillerProperties
 import adledger.biller.support.IntegrationTest
 import adledger.biller.support.runConcurrently
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
@@ -219,6 +221,40 @@ class InvalidClickServiceTest : IntegrationTest() {
     }
 
     @Test
+    fun `보존 기간이 지난 판정 재료는 스캔이 끝난 것만 지우고 원장은 그대로 둔다`() {
+        val campaign = campaign(cpcKrw = 100)
+        val eightDaysAgo = -Duration.ofDays(8).seconds
+        billing.recordClicks(
+            listOf(clickAt(campaign, "u1", eightDaysAgo), clickAt(campaign, "u1", eightDaysAgo + 5), clickAt(campaign, "u1", 0)),
+        )
+        assertThat(invalidClicks.scan().reversed).isEqualTo(1)
+        // 컨슈머가 밀려 이제야 들어온 오래된 클릭. 아직 스캔되지 않았다.
+        billing.recordClicks(listOf(clickAt(campaign, "u2", eightDaysAgo), clickAt(campaign, "u2", eightDaysAgo + 5)))
+
+        val purged = invalidClicks.purgeExpiredTraces()
+
+        assertThat(purged).isEqualTo(2)
+        assertThat(traceCount()).isEqualTo(3) // 오늘 클릭 1건 + 스캔 전인 오래된 클릭 2건
+        assertThat(ledgerCount(campaign)).isEqualTo(6)
+        assertInvariantsHold()
+        // 남겨 둔 클릭은 다음 스캔에서 판정받고, 이미 취소된 클릭은 다시 취소되지 않는다.
+        assertThat(invalidClicks.scan().reversed).isEqualTo(1)
+        assertThat(ledgerCount(campaign, "REVERSAL")).isEqualTo(2)
+        assertThat(invalidClicks.purgeExpiredTraces()).isEqualTo(2)
+        assertThat(traceCount()).isEqualTo(1)
+        assertInvariantsHold()
+    }
+
+    @Test
+    fun `보존 기간을 판정 창의 두 배보다 짧게 두면 설정을 거부한다`() {
+        assertThatIllegalArgumentException().isThrownBy {
+            BillerProperties.InvalidClicks(window = Duration.ofSeconds(60), retention = Duration.ofSeconds(119))
+        }
+        assertThat(BillerProperties.InvalidClicks(window = Duration.ofSeconds(60), retention = Duration.ofSeconds(120)).retention)
+            .isEqualTo(Duration.ofMinutes(2))
+    }
+
+    @Test
     fun `스캔 API는 실행 결과를 돌려주고 이력에 남긴다`() {
         val campaign = campaign(cpcKrw = 100)
         billing.recordClicks(listOf(clickAt(campaign, "u1", 0), clickAt(campaign, "u1", 3)))
@@ -237,6 +273,8 @@ class InvalidClickServiceTest : IntegrationTest() {
 
     private fun clickAt(campaign: Campaign, userId: String, offsetSeconds: Long): ClickCharge =
         click(campaign, occurredAt = NOON.plusSeconds(offsetSeconds), userId = userId)
+
+    private fun traceCount(): Long = jdbc.sql("SELECT COUNT(*) FROM click_trace").query(Long::class.java).single()
 
     private fun reversedEventIds(campaign: Campaign): List<String> =
         jdbc.sql("SELECT event_id FROM ledger_entry WHERE campaign_id = :id AND entry_type = 'REVERSAL'")

@@ -142,6 +142,22 @@ class InvalidClickService(
             }
             .list()
 
+    /**
+     * 보존 기간이 지난 판정 재료를 지운다. 지운 행 수를 돌려준다.
+     * 스캔 커서보다 뒤에 있는 행은 오래됐어도 남긴다. 컨슈머가 밀려 늦게 들어온 클릭이 판정도 받지 못하고 사라지면 안 된다.
+     * 원장은 건드리지 않으므로 지운 뒤에도 과금·취소 기록과 정산 증명은 그대로다.
+     */
+    fun purgeExpiredTraces(): Int =
+        jdbc.sql(
+            """
+            DELETE FROM click_trace
+            WHERE occurred_at < :cutoff
+              AND id <= (SELECT last_trace_id FROM invalid_click_cursor)
+            """,
+        )
+            .param("cutoff", calendar.now().minus(properties.invalidClicks.retention).toOffset())
+            .update()
+
     /** 이 번호 이하의 click_trace 행은 모두 커밋돼 있다. */
     private fun committedHighWaterMark(): Long = checkNotNull(
         transactions.execute {

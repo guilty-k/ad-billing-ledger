@@ -18,7 +18,9 @@
 
 - 부하·장애 실험 재측정(#32, 2026-12-07): 무효 클릭 취소와 취소액 환원이 켜진 상태로 kind에서 다시 쟀다. 유실·중복 과금·한도 초과 0, 무효 클릭 797건 취소, 불변식 6종 위반 0. 결과는 `demo/README.md`.
 
-테스트는 99건(contracts 13, biller 52, collector 34).
+- 판정 재료 보존 기간(#34): `click_trace`는 발생 7일 뒤 매일 03:20에 지운다. 스캔 전인 행은 남긴다.
+
+테스트는 101건(contracts 13, biller 54, collector 34).
 
 열린 이슈·PR은 GitHub Project 보드에서 본다. 부하·장애 실험 결과는 `demo/README.md`.
 
@@ -55,4 +57,5 @@
 ## 다음 할 일
 
 - [ ] (사용자 결정) 레포 공개 여부와 포트폴리오 첨부 방식, `LICENSE`
-- [ ] 그 밖의 후보는 `docs/design.md` 7절: 예산 슬라이스 선할당, 랙 기준 오토스케일, `click_trace` 보존 기간 정리, `device_type`을 쓰는 규칙
+- [ ] 그 밖의 후보는 `docs/design.md` 7절: 예산 슬라이스 선할당, 랙 기준 오토스케일, `device_type`을 쓰는 규칙
+- [ ] 운영 콘솔(`biller/src/main/resources/static/index.html`)에 무효 클릭 스캔 이력과 캠페인별 취소액 표시
