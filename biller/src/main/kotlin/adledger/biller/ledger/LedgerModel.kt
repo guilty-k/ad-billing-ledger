@@ -24,7 +24,7 @@ data class BudgetKey(val campaignId: Long, val budgetDate: LocalDate) : Comparab
         compareValuesBy(this, other, BudgetKey::campaignId, BudgetKey::budgetDate)
 }
 
-data class BudgetDay(val key: BudgetKey, val limitKrw: Long, val spentKrw: Long)
+data class BudgetDay(val key: BudgetKey, val limitKrw: Long, val spentKrw: Long, val reversedKrw: Long = 0)
 
 data class NewLedgerEntry(
     val idempotencyKey: String,

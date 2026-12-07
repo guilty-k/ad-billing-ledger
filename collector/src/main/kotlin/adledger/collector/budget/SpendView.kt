@@ -19,8 +19,9 @@ import java.time.LocalDate
  * 서빙이 보는 "캠페인이 오늘 얼마나 썼나".
  *
  * 요청마다 Redis를 읽지 않도록 소진 카운터를 주기적으로 로컬에 복사해 둔다.
- * 소진액은 Redis 카운터와 원장 과금액(스냅숏에 실려 온 값) 가운데 큰 쪽이다.
- * - Redis 카운터는 방금 받은 클릭까지 반영하지만 유실될 수 있다.
+ * 소진액은 (Redis 카운터 − 원장 취소액)과 원장 과금액 가운데 큰 쪽이다. 뒤의 두 값은 스냅숏에 실려 온다.
+ * - Redis 카운터는 방금 받은 클릭까지 반영하지만 유실될 수 있고, 나중에 취소된 클릭도 그대로 들어 있다.
+ *   그래서 원장이 알려 준 취소액을 빼고 본다. 카운터 자체는 고치지 않으므로 몇 번을 읽어도 결과가 같다.
  * - 원장 과금액은 정확하지만 Kafka 처리 지연만큼 늦다.
  * 큰 쪽을 쓰면 Redis가 비워져도 과다 서빙이 이어지지 않는다.
  */
@@ -52,8 +53,10 @@ class SpendView(
         val today = now.toDate(properties.zone)
         val current = copy?.takeIf { it.date == today && now.isBefore(it.copiedAt.plus(properties.budget.maxStaleness)) }
             ?: return null
-        val fast = current.spent[campaign.id] ?: 0L
-        val ledger = if (snapshot.budgetDate == today) campaign.ledgerSpentKrw else 0L
+        val sameDay = snapshot.budgetDate == today
+        val reversed = if (sameDay) campaign.ledgerReversedKrw else 0L
+        val fast = ((current.spent[campaign.id] ?: 0L) - reversed).coerceAtLeast(0)
+        val ledger = if (sameDay) campaign.ledgerSpentKrw else 0L
         return maxOf(fast, ledger)
     }
 }

@@ -48,5 +48,6 @@ class CampaignDirectoryGrpcService(
             },
         )
         .setLedgerSpentKrw(day.spentKrw)
+        .setLedgerReversedKrw(day.reversedKrw)
         .build()
 }

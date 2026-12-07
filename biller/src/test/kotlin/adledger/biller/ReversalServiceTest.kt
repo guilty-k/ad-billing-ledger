@@ -32,6 +32,7 @@ class ReversalServiceTest : IntegrationTest() {
         assertThat(entry.amountKrw).isEqualTo(-500)
         assertThat(entry.reason).isEqualTo("INVALID_CLICK")
         assertThat(spent(campaign)).isEqualTo(500)
+        assertThat(reversed(campaign)).isEqualTo(500)
         // 돌아온 예산으로 다음 클릭은 다시 과금된다.
         assertThat(billing.recordClicks(listOf(click(campaign))).charged).isEqualTo(1)
         assertInvariantsHold()
@@ -63,6 +64,7 @@ class ReversalServiceTest : IntegrationTest() {
         assertThat(results.filterIsInstance<ReversalResult.AlreadyReversed>()).hasSize(7)
         assertThat(ledgerCount(campaign, "REVERSAL")).isEqualTo(1)
         assertThat(spent(campaign)).isEqualTo(300)
+        assertThat(reversed(campaign)).isEqualTo(300)
         assertInvariantsHold()
     }
 

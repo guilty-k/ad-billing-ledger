@@ -166,6 +166,40 @@ class CollectorIntegrationTest {
     }
 
     @Test
+    fun `원장에서 취소된 금액만큼은 예산이 찬 캠페인도 다시 서빙한다`() {
+        val campaign = serving(Fixtures.campaign(cpcKrw = 400, dailyBudgetKrw = 1_000))
+        repeat(2) { click(serve("user-$it").body!!["clickUrl"] as String) }
+        spendView.refresh()
+        assertThat(serve("user-9").statusCode).isEqualTo(HttpStatus.NO_CONTENT) // 800원 소진
+
+        // biller가 클릭 1건(400원)을 무효로 취소했다: 원장 과금액 400원, 취소액 400원이 스냅숏에 실려 온다.
+        serving(campaign.copy(ledgerSpentKrw = 400, ledgerReversedKrw = 400))
+
+        assertThat(serve("user-9").statusCode).isEqualTo(HttpStatus.OK)
+        // 카운터 자체는 고치지 않는다. 읽을 때만 뺀다.
+        assertThat(counters.spent(listOf(campaign.id), TODAY)[campaign.id]).isEqualTo(800)
+    }
+
+    @Test
+    fun `취소액이 실려 와도 원장 과금액 아래로는 내려 보지 않는다`() {
+        // Redis가 유실돼 카운터는 0인데 취소액은 하루치가 그대로 온다. 빼면 음수가 되지만 원장 과금액이 하한이다.
+        serving(Fixtures.campaign(cpcKrw = 400, dailyBudgetKrw = 1_000, ledgerSpentKrw = 800, ledgerReversedKrw = 2_000))
+
+        assertThat(serve("user-1").statusCode).isEqualTo(HttpStatus.NO_CONTENT)
+    }
+
+    @Test
+    fun `어제 스냅숏의 취소액은 오늘 카운터에서 빼지 않는다`() {
+        val campaign = Fixtures.campaign(cpcKrw = 400, dailyBudgetKrw = 1_000, ledgerReversedKrw = 800)
+        catalog.replace(Fixtures.snapshot(campaign, receivedAt = clock.instant(), budgetDate = TODAY.minusDays(1)))
+        counters.reserveClick(campaign.id, TODAY, "clk_a", 400)
+        counters.reserveClick(campaign.id, TODAY, "clk_b", 400)
+        spendView.refresh()
+
+        assertThat(serve("user-1").statusCode).isEqualTo(HttpStatus.NO_CONTENT)
+    }
+
+    @Test
     fun `단가가 높은 캠페인을 먼저 내보내고 예산이 차면 다음 캠페인으로 넘어간다`() {
         val cheap = Fixtures.campaign(cpcKrw = 100, dailyBudgetKrw = 10_000)
         val expensive = Fixtures.campaign(cpcKrw = 500, dailyBudgetKrw = 500)

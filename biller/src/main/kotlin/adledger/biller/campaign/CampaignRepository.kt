@@ -53,6 +53,8 @@ data class CampaignDay(
     val chargedClicks: Long,
     val unbilledClicks: Long,
     val impressions: Long,
+    /** 그날 취소된 과금액(양수). spentKrw에는 이미 빠져 있다. */
+    val reversedKrw: Long = 0,
 )
 
 @Repository
@@ -131,6 +133,7 @@ class CampaignRepository(private val jdbc: JdbcClient) {
             SELECT c.*,
                    COALESCE(b.limit_krw, c.daily_budget_krw) AS day_limit_krw,
                    COALESCE(b.spent_krw, 0) AS day_spent_krw,
+                   COALESCE(b.reversed_krw, 0) AS day_reversed_krw,
                    COALESCE(b.charged_clicks, 0) AS day_charged_clicks,
                    COALESCE(b.unbilled_clicks, 0) AS day_unbilled_clicks,
                    COALESCE(i.impressions, 0) AS day_impressions
@@ -153,6 +156,7 @@ class CampaignRepository(private val jdbc: JdbcClient) {
                     chargedClicks = rs.getLong("day_charged_clicks"),
                     unbilledClicks = rs.getLong("day_unbilled_clicks"),
                     impressions = rs.getLong("day_impressions"),
+                    reversedKrw = rs.getLong("day_reversed_krw"),
                 )
             }
             .list()
