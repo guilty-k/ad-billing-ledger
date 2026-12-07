@@ -17,7 +17,16 @@ data class BillerProperties(
         val enabled: Boolean = true,
         /** 같은 캠페인·같은 사용자의 직전 클릭과 이 간격 이내면 무효로 본다. */
         val window: Duration = Duration.ofSeconds(60),
-    )
+        /** 판정 재료(click_trace)를 남겨 두는 기간. 발생 시각 기준이다. */
+        val retention: Duration = Duration.ofDays(7),
+    ) {
+        init {
+            // 직전 클릭이 판정 전에 지워지면 무효 클릭을 놓친다. 창에 딱 맞춘 값도 받지 않는다.
+            require(retention >= window.multipliedBy(2)) {
+                "adledger.invalid-clicks.retention($retention)은 window($window)의 두 배 이상이어야 한다"
+            }
+        }
+    }
 
     data class Topics(
         /** 로컬·데모에서는 앱이 토픽을 만든다. 운영에서는 끄고 토픽을 따로 프로비저닝한다. */

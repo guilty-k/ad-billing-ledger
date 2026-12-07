@@ -51,6 +51,12 @@ class BillingJobs(
         }
     }
 
+    /** 매일 03:20(KST)에 보존 기간이 지난 판정 재료를 지운다. */
+    @Scheduled(cron = "0 20 3 * * *", zone = "\${adledger.zone:Asia/Seoul}")
+    fun purgeClickTraces() = exclusively(LOCK_TRACE_PURGE) {
+        log.info("purged {} expired click trace row(s)", invalidClicks.purgeExpiredTraces())
+    }
+
     private fun exclusively(lockId: Long, job: () -> Unit) {
         dataSource.connection.use { connection ->
             val acquired = connection.prepareStatement("SELECT pg_try_advisory_lock(?)").use { statement ->
@@ -73,5 +79,6 @@ class BillingJobs(
         private const val LOCK_SETTLEMENT = 7_301L
         private const val LOCK_RECONCILIATION = 7_302L
         private const val LOCK_INVALID_CLICKS = 7_303L
+        private const val LOCK_TRACE_PURGE = 7_304L
     }
 }
