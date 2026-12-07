@@ -115,6 +115,7 @@
     <div class="scroll"><table>
       <thead><tr>
         <th>캠페인</th><th>상태</th><th class="num">단가</th><th>소진 / 한도</th>
+        <th class="num">오늘 취소</th>
         <th class="num">과금 클릭</th><th class="num">무과금 클릭</th><th class="num">노출</th><th class="num">CTR</th><th></th>
       </tr></thead>
       <tbody id="campaigns"></tbody>
@@ -136,6 +137,16 @@
   </div>
 
   <section>
+    <div class="section-head"><h2>무효 클릭 탐지</h2><span class="muted" id="scan-note" style="margin-right:auto"></span><button class="primary" id="scan">지금 스캔</button></div>
+    <div class="scroll"><table>
+      <thead><tr>
+        <th>실행</th><th>시각</th><th>규칙</th><th class="num">검사한 클릭</th><th class="num">무효 판정</th><th class="num">취소</th><th class="num">취소액</th>
+      </tr></thead>
+      <tbody id="scans"></tbody>
+    </table></div>
+  </section>
+
+  <section>
     <div class="section-head"><h2>최근 원장</h2><span class="muted">INSERT만 한다. 취소는 음수 행으로 남는다.</span></div>
     <div class="scroll"><table>
       <thead><tr>
@@ -149,6 +160,8 @@
 <script>
   const won = new Intl.NumberFormat('ko-KR');
   const TYPE_LABEL = { CHARGE: '과금', UNBILLED: '무과금', REVERSAL: '취소' };
+  const DRIFT_LABEL = { BUDGET_SPENT: '소진액', BUDGET_REVERSED: '취소액' };
+  const RULE_LABEL = { RAPID_REPEAT: '짧은 간격 반복 클릭' };
   const two = (n) => String(n).padStart(2, '0');
   const clock = (date) => `${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`;
 
@@ -207,7 +220,7 @@
   function renderCampaigns(campaigns) {
     const body = document.getElementById('campaigns');
     if (campaigns.length === 0) {
-      body.replaceChildren(h('tr', {}, h('td', { colspan: 9, class: 'empty' }, '캠페인이 없다. POST /v1/campaigns 로 만든다.')));
+      body.replaceChildren(h('tr', {}, h('td', { colspan: 10, class: 'empty' }, '캠페인이 없다. POST /v1/campaigns 로 만든다.')));
       return;
     }
     document.getElementById('budget-date').textContent = `예산일 ${campaigns[0].today.budgetDate} (KST)`;
@@ -220,6 +233,7 @@
         h('td', {}, h('span', { class: 'tag' }, active ? '집행 중' : '일시 중지')),
         h('td', { class: 'num' }, `${won.format(c.cpcKrw)}원`),
         h('td', {}, meter(t.spentKrw, t.limitKrw)),
+        h('td', { class: 'num', title: '취소된 과금액. 소진액에서 빠져 예산으로 돌아간다.' }, t.reversedKrw > 0 ? `${won.format(t.reversedKrw)}원` : '–'),
         h('td', { class: 'num' }, won.format(t.chargedClicks)),
         h('td', { class: 'num' }, won.format(t.unbilledClicks)),
         h('td', { class: 'num' }, won.format(t.impressions)),
@@ -242,7 +256,7 @@
       return;
     }
     body.replaceChildren(...runs.map((run) => {
-      const detail = run.drifts.map((d) => `${d.kind === 'BUDGET_SPENT' ? `캠페인 #${d.campaignId} 잔액` : `광고주 #${d.advertiserId} 정산`} ${won.format(d.derivedKrw)} → 원장 ${won.format(d.ledgerKrw)}원 (${d.corrected ? '보정' : '기록만'})`).join(', ');
+      const detail = run.drifts.map((d) => `${DRIFT_LABEL[d.kind] ? `캠페인 #${d.campaignId} ${DRIFT_LABEL[d.kind]}` : `광고주 #${d.advertiserId} 정산`} ${won.format(d.derivedKrw)} → 원장 ${won.format(d.ledgerKrw)}원 (${d.corrected ? '보정' : '기록만'})`).join(', ');
       return h('tr', {},
         h('td', { class: 'num' }, `#${run.id}`),
         h('td', {}, run.fromDate === run.toDate ? run.toDate : `${run.fromDate} ~ ${run.toDate}`),
@@ -250,6 +264,24 @@
         h('td', { class: 'num' }, won.format(run.driftCount)),
         h('td', {}, run.driftCount === 0 ? status(true, '일치') : h('span', {}, detail)));
     }));
+  }
+
+  function renderScans(runs) {
+    const body = document.getElementById('scans');
+    if (runs.length === 0) {
+      document.getElementById('scan-note').textContent = '';
+      body.replaceChildren(h('tr', {}, h('td', { colspan: 7, class: 'empty' }, '아직 판정한 클릭이 없다. 새 클릭이 없는 스캔은 기록하지 않는다.')));
+      return;
+    }
+    document.getElementById('scan-note').textContent = `같은 유저·캠페인의 ${runs[0].windowSeconds}초 안 반복 클릭을 취소한다`;
+    body.replaceChildren(...runs.map((run) => h('tr', {},
+      h('td', { class: 'num' }, `#${run.id}`),
+      h('td', { class: 'figures-col' }, clock(new Date(run.startedAt))),
+      h('td', { class: 'secondary' }, RULE_LABEL[run.rule] || run.rule),
+      h('td', { class: 'num' }, won.format(run.scanned)),
+      h('td', { class: 'num' }, won.format(run.flagged)),
+      h('td', { class: 'num' }, won.format(run.reversed)),
+      h('td', { class: 'num' }, `${won.format(run.reversedKrw)}원`))));
   }
 
   function renderLedger(entries) {
@@ -273,13 +305,15 @@
 
   async function refresh() {
     try {
-      const [campaigns, report, ledger, runs, settlements] = await Promise.all([
+      const [campaigns, report, ledger, runs, settlements, scans] = await Promise.all([
         api('/v1/campaigns'), api('/v1/invariants'), api('/v1/ledger?limit=15'), api('/v1/reconciliations?limit=5'), api('/v1/settlements'),
+        api('/v1/invalid-clicks/scans?limit=5'),
       ]);
       renderFigures(report, settlements);
       renderCampaigns(campaigns);
       renderInvariants(report);
       renderReconciliations(runs);
+      renderScans(scans);
       renderLedger(ledger);
       document.getElementById('error').textContent = '';
       document.getElementById('updated').textContent = `${clock(new Date())} 기준 · 2초마다 새로 고침`;
@@ -303,6 +337,7 @@
   }
 
   document.getElementById('reconcile').addEventListener('click', () => act(() => post('/v1/reconciliations')));
+  document.getElementById('scan').addEventListener('click', () => act(() => post('/v1/invalid-clicks/scans')));
   refresh();
   setInterval(refresh, 2000);
 </script>
