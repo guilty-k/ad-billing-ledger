@@ -20,6 +20,8 @@
 
 - 판정 재료 보존 기간(#34): `click_trace`는 발생 7일 뒤 매일 03:20에 지운다. 스캔 전인 행은 남긴다.
 
+- 운영 콘솔에 무효 클릭 표시(#36): 캠페인 표의 "오늘 취소" 열, 무효 클릭 탐지 섹션(최근 스캔 5건, "지금 스캔" 버튼). 새 API 없이 기존 API만 쓴다. 재집계 표가 `BUDGET_REVERSED` 드리프트를 광고주 정산으로 잘못 적던 것도 고쳤다.
+
 테스트는 101건(contracts 13, biller 54, collector 34).
 
 열린 이슈·PR은 GitHub Project 보드에서 본다. 부하·장애 실험 결과는 `demo/README.md`.
@@ -58,4 +60,3 @@
 
 - [ ] (사용자 결정) 레포 공개 여부와 포트폴리오 첨부 방식, `LICENSE`
 - [ ] 그 밖의 후보는 `docs/design.md` 7절: 예산 슬라이스 선할당, 랙 기준 오토스케일, `device_type`을 쓰는 규칙
-- [ ] 운영 콘솔(`biller/src/main/resources/static/index.html`)에 무효 클릭 스캔 이력과 캠페인별 취소액 표시
