@@ -14,6 +14,9 @@ data class ClickCharge(
     val occurredAt: Instant,
     val partition: Int? = null,
     val offset: Long? = null,
+    /** 무효 클릭 판정에만 쓴다. 과금 금액에는 영향을 주지 않는다. */
+    val userId: String = "",
+    val deviceType: String = "",
 )
 
 data class BudgetKey(val campaignId: Long, val budgetDate: LocalDate) : Comparable<BudgetKey> {

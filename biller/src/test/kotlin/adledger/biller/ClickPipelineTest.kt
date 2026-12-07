@@ -2,6 +2,7 @@ package adledger.biller
 
 import adledger.biller.campaign.Campaign
 import adledger.biller.ingest.DeadLetterPublisher
+import adledger.biller.invalidclick.InvalidClickService
 import adledger.biller.support.IntegrationTest
 import adledger.contracts.Topics
 import adledger.contracts.events.v1.ClickEvent
@@ -36,6 +37,9 @@ class ClickPipelineTest : IntegrationTest() {
     lateinit var kafkaAdmin: KafkaAdmin
 
     @Autowired
+    lateinit var invalidClicks: InvalidClickService
+
+    @Autowired
     lateinit var listeners: KafkaListenerEndpointRegistry
 
     @Test
@@ -50,6 +54,22 @@ class ClickPipelineTest : IntegrationTest() {
         awaitNoLag()
         assertThat(ledgerCount(campaign)).isEqualTo(300)
         assertThat(spent(campaign)).isEqualTo(30_000)
+        assertInvariantsHold()
+    }
+
+    @Test
+    fun `토픽으로 들어온 클릭의 사용자와 기기가 판정 재료로 남아 반복 클릭이 취소된다`() {
+        val campaign = campaign(cpcKrw = 100, dailyBudgetKrw = 1_000_000)
+        // 같은 사용자가 같은 시각에 서로 다른 노출 세 개를 클릭했다. event_id가 달라 멱등 처리로는 걸러지지 않는다.
+        publish(List(3) { clickEvent(campaign).toBuilder().setDeviceType("mobile").build() })
+        await().atMost(Duration.ofSeconds(30)).untilAsserted { assertThat(ledgerCount(campaign)).isEqualTo(3) }
+
+        val run = invalidClicks.scan()
+
+        assertThat(run.reversed).isEqualTo(2)
+        assertThat(spent(campaign)).isEqualTo(100)
+        assertThat(jdbc.sql("SELECT DISTINCT user_id || '/' || device_type FROM click_trace").query(String::class.java).list())
+            .containsExactly("user-1/mobile")
         assertInvariantsHold()
     }
 

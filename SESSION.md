@@ -5,12 +5,16 @@
 다음에 이 작품을 이어서 할 세션이 이 파일만 읽고 이어갈 수 있게 유지한다.
 
 - 용도: 공고 지원용 포트폴리오. 연결된 공고 폴더와 회사는 커밋하지 않는 `COMPANIES.local.md`(상위 폴더)에 있다.
-- 마감: 2026-12-18(금) 제안 수락 기한. 목표는 12월 첫 주 데모 완성.
+- 마감: 2026-12-18(금) 제안 수락 기한.
 
 ## 현재 상태
 
 `v0.1` 완료(2026-11-25). 이슈 #1~#12와 PR #13~#23이 모두 main에 스쿼시 머지됐고 태그 `v0.1`을 찍었다. main의 CI 통과.
-`v0.2`의 계약 진화 실습(#24, `ClickEvent.device_type`)은 PR #25로 2026-11-30 main에 머지됐다. 테스트는 80건(contracts 9, biller 40, collector 31).
+`v0.2` 진행 중(마일스톤 `v0.2`).
+- 계약 진화 실습(#24, `ClickEvent.device_type`): PR #25로 2026-11-30 머지.
+- 무효 클릭 탐지와 일괄 취소(#28): 같은 캠페인·사용자의 직전 클릭과 60초 이내인 클릭을 매분 배치가 `REVERSAL`로 취소한다. 판정 재료는 `click_trace`, 실행 이력은 `invalid_click_run`. 설계는 `docs/design.md` 3절.
+
+테스트는 91건(contracts 9, biller 51, collector 31).
 
 열린 이슈·PR은 GitHub Project 보드에서 본다. 부하·장애 실험 결과는 `demo/README.md`.
 
@@ -18,9 +22,9 @@
 
 - GitHub Project(`ad-billing-ledger`, 사용자 프로젝트 3번) + 이슈 → 브랜치 `타입/#번호-설명`(`gh issue develop`) → PR(`closes #번호`) 순서로 진행한다. `main` 직접 커밋은 하지 않는다.
 - 이슈에는 문제·설계 결정·완료 조건을, PR에는 보장하는 것·검증(테스트 건수, 변이 검사)·이 PR에 없는 것을 적는다.
-- **머지는 auto-merge 예약**(2026-11-26 사용자 결정): PR을 열면 `gh pr merge <N> --auto --merge`로 예약하고, CI `build`가 통과하면 GitHub가 merge commit으로 머지한다. 쌓은 PR(base가 다른 브랜치)은 앞 PR이 머지된 뒤 예약한다. 사용자가 보겠다고 한 PR은 예약하지 않는다.
-- `main`에는 보호 룰셋(PR 필수, CI `build` 필수)이 걸려 있고, 머지된 브랜치는 자동 삭제된다.
-- v0.1(PR #13~#23)은 스쿼시 머지였다. 쌓인 PR을 스쿼시로 차례로 머지하면 조상 관계가 끊겨 다음 브랜치가 충돌하므로 merge commit으로 바꿨다.
+- **머지는 스쿼시 전용 auto-merge 예약**(2026-11-26 auto-merge, 2026-11-30 스쿼시 전용 사용자 결정): PR을 열면 `gh pr merge <N> --auto --squash`로 예약하고, CI `build`가 통과하면 GitHub가 머지한다. PR 제목이 `main`의 커밋 제목, PR 본문이 커밋 본문이 된다. 사용자가 보겠다고 한 PR은 예약하지 않는다.
+- 쌓은 PR(base가 다른 브랜치)은 앞 PR이 머지된 뒤 `git rebase --onto origin/main <앞 브랜치의 마지막 커밋> <내 브랜치>`로 내 커밋만 옮기고 `git push --force-with-lease`한 다음 예약한다.
+- `main`에는 보호 룰셋(PR 필수, CI `build` 필수)이 걸려 있고, 레포는 스쿼시 머지만 허용하며 머지된 브랜치는 자동 삭제된다.
 - 라벨: bug / feat / refactor / chore / docs / test. 보드 상태: Todo / In Progress / Done.
 
 ## 결정 사항과 이유
@@ -42,5 +46,6 @@
 ## 다음 할 일
 
 - [ ] (사용자 결정) 레포 공개 여부와 포트폴리오 첨부 방식, `LICENSE`
-- [ ] 머지된 원격 브랜치 정리(기능 브랜치 11개가 남아 있다. 삭제는 사용자 확인 후)
-- [ ] 다음 단계 후보는 `docs/design.md` 7절: 예산 슬라이스 선할당, 랙 기준 오토스케일, 무효 클릭 규칙(`device_type` 활용)
+- [ ] 무효 클릭으로 취소된 금액을 서빙 예산(collector의 Redis 소진 카운터)에 돌려주기. 지금은 취소된 만큼 그날 덜 서빙된다.
+- [ ] `demo/README.md`의 부하 실험 수치는 #28 이전에 잰 것이다. 자동 취소가 켜진 상태로 다시 재서 표를 바꾼다.
+- [ ] 그 밖의 후보는 `docs/design.md` 7절: 예산 슬라이스 선할당, 랙 기준 오토스케일, `click_trace` 보존 기간 정리, `device_type`을 쓰는 규칙

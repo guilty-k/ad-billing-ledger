@@ -91,7 +91,8 @@ abstract class IntegrationTest {
             BEGIN
                 SET LOCAL session_replication_role = replica;
                 TRUNCATE reconciliation_drift, reconciliation_run, settlement, ledger_entry, budget_day,
-                         impression_day, campaign, advertiser;
+                         impression_day, click_trace, invalid_click_run, campaign, advertiser;
+                UPDATE invalid_click_cursor SET last_trace_id = 0;
                 UPDATE settlement_cursor SET closed_through = DATE '2000-01-01';
             END $$
             """,
@@ -123,7 +124,8 @@ abstract class IntegrationTest {
         eventId: String = "clk_${UUID.randomUUID()}",
         priceKrw: Long = campaign.cpcKrw,
         occurredAt: Instant = clock.instant(),
-    ) = ClickCharge(eventId, campaign.id, campaign.advertiserId, priceKrw, occurredAt)
+        userId: String = "",
+    ) = ClickCharge(eventId, campaign.id, campaign.advertiserId, priceKrw, occurredAt, userId = userId)
 
     protected fun spent(campaign: Campaign, date: LocalDate = TODAY): Long =
         jdbc.sql("SELECT COALESCE(SUM(spent_krw), 0) FROM budget_day WHERE campaign_id = :id AND budget_date = :date")

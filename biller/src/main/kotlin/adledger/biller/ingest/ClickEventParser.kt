@@ -43,6 +43,8 @@ object ClickEventParser {
                 occurredAt = Instant.ofEpochMilli(event.occurredAtMs),
                 partition = record.partition(),
                 offset = record.offset(),
+                userId = event.userId,
+                deviceType = event.deviceType,
             ),
         )
     }

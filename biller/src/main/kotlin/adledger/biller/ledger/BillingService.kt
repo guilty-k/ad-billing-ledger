@@ -1,6 +1,7 @@
 package adledger.biller.ledger
 
 import adledger.biller.campaign.CampaignRepository
+import adledger.biller.invalidclick.ClickTraceRepository
 import adledger.biller.settlement.SettlementCursor
 import adledger.biller.support.BillingCalendar
 import org.springframework.stereotype.Service
@@ -13,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional
  * 1. 같은 event_id는 몇 번이 들어와도 원장에 한 행만 남는다(같은 배치 안의 중복, 재전송, 컨슈머 재시작 뒤 재처리 모두).
  * 2. 캠페인·예산일의 과금 합계는 그날 한도를 넘지 않는다. 넘는 클릭은 0원 UNBILLED 행으로 남는다.
  * 3. budget_day.spent_krw는 항상 같은 트랜잭션에서 원장 합계와 함께 바뀐다.
+ * 4. 원장에 새로 들어간 클릭의 판정 재료(click_trace)도 같은 트랜잭션에서 남는다.
  *
  * 방법
  * - 캠페인·예산일 행 잠금(SELECT … FOR UPDATE)으로 같은 예산에 대한 판단을 직렬화한다.
@@ -23,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional
 class BillingService(
     private val ledger: LedgerRepository,
     private val budgets: BudgetRepository,
+    private val traces: ClickTraceRepository,
     private val campaigns: CampaignRepository,
     private val cursor: SettlementCursor,
     private val calendar: BillingCalendar,
@@ -57,12 +60,14 @@ class BillingService(
 
             var spent = budget.spentKrw
             val entries = ArrayList<NewLedgerEntry>(group.size)
+            val recorded = ArrayList<ClickCharge>(group.size)
             for (click in group) {
                 val idempotencyKey = IdempotencyKeys.click(click.eventId)
                 if (!seen.add(idempotencyKey)) {
                     duplicates++
                     continue
                 }
+                recorded += click
                 val withinBudget = spent + click.priceKrw <= budget.limitKrw
                 if (withinBudget) spent += click.priceKrw
                 entries += NewLedgerEntry(
@@ -83,6 +88,7 @@ class BillingService(
 
             val chargedInGroup = entries.count { it.type == EntryType.CHARGE }
             ledger.insertAll(entries)
+            traces.insertAll(recorded)
             budgets.apply(
                 key,
                 spentDelta = spent - budget.spentKrw,
