@@ -56,6 +56,14 @@ export default function () {
     return;
   }
 
+  // 무효 클릭 취소는 매분 도는 배치다. 검증 시점의 숫자가 배치 타이밍에 따라 달라지지 않도록 남은 분을 지금 처리하고,
+  // 한 번 더 돌려 더 취소할 것이 없는지(멱등) 본다.
+  const scan = http.post(`${BILLER}/v1/invalid-clicks/scans`, null).json();
+  const rescan = http.post(`${BILLER}/v1/invalid-clicks/scans`, null).json();
+  const scans = http.get(`${BILLER}/v1/invalid-clicks/scans?limit=100`).json().filter((r) => new Date(r.startedAt).getTime() >= load.startedAt);
+  const reversedByRule = scans.reduce((sum, r) => sum + r.reversed, 0);
+  const reversedKrwByRule = scans.reduce((sum, r) => sum + r.reversedKrw, 0);
+
   const report = invariants();
   const campaigns = http.get(`${BILLER}/v1/campaigns`).json().filter((c) => load.campaignIds.includes(c.id));
   let recorded = 0;
@@ -63,20 +71,23 @@ export default function () {
   let unbilled = 0;
   let chargedKrw = 0;
   let overLimit = 0;
-  console.log('캠페인            한도        과금액    과금 클릭  무과금 클릭   노출');
+  let reversedKrw = 0;
+  console.log('캠페인            한도        과금액      취소액    과금 클릭  무과금 클릭   노출');
   for (const c of campaigns) {
     const t = c.today;
     recorded += t.chargedClicks + t.unbilledClicks;
     charged += t.chargedClicks;
     unbilled += t.unbilledClicks;
     chargedKrw += t.spentKrw;
+    reversedKrw += t.reversedKrw;
     if (t.spentKrw > t.limitKrw) overLimit++;
     console.log(
-      `${c.name.padEnd(12)} ${String(t.limitKrw).padStart(10)} ${String(t.spentKrw).padStart(10)} ${String(t.chargedClicks).padStart(10)} ${String(t.unbilledClicks).padStart(10)} ${String(t.impressions).padStart(8)}`,
+      `${c.name.padEnd(12)} ${String(t.limitKrw).padStart(10)} ${String(t.spentKrw).padStart(10)} ${String(t.reversedKrw).padStart(10)} ${String(t.chargedClicks).padStart(10)} ${String(t.unbilledClicks).padStart(10)} ${String(t.impressions).padStart(8)}`,
     );
   }
   console.log(`보낸 쪽: 수락된 클릭 ${load.clicksAccepted}건 (재전송 ${load.clickResends}건 포함 요청 ${load.clickRequests}건), 끝내 실패 ${load.clicksRejected}건`);
-  console.log(`원장:    클릭 ${recorded}건 = 과금 ${charged}건 + 무과금 ${unbilled}건, 과금액 ${chargedKrw}원`);
+  console.log(`원장:    클릭 ${recorded}건 = 과금 ${charged}건 + 무과금 ${unbilled}건, 취소 뒤 과금액 ${chargedKrw}원`);
+  console.log(`무효 클릭: 스캔 ${scans.length}회가 반복 클릭 ${reversedByRule}건, ${reversedKrwByRule}원을 취소했다 (검증 직전 스캔 ${scan.reversed}건, 재스캔 ${rescan.reversed}건)`);
   report.invariants.forEach((i) => console.log(`  [${i.ok ? 'OK' : '위반'}] ${i.description} (위반 ${i.violations}건)`));
 
   check(null, {
@@ -85,5 +96,7 @@ export default function () {
     '원장에 보낸 것보다 많은 클릭이 없다(중복 과금 0)': () => recorded <= load.clicksAccepted + load.clicksRejected,
     '모든 캠페인의 과금액이 한도 이하다': () => overLimit === 0,
     '원장 불변식 위반 0건': () => report.ok === true,
+    '다시 스캔해도 더 취소할 무효 클릭이 없다': () => rescan.reversed === 0,
+    '캠페인별 취소액 합계가 스캔이 취소한 금액과 같다': () => reversedKrw === reversedKrwByRule,
   });
 }

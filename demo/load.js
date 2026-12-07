@@ -129,6 +129,7 @@ export function handleSummary(data) {
   const duration = (name) => data.metrics[`http_req_duration{name:${name}}`];
   const summary = {
     campaignIds: data.setup_data.campaignIds,
+    startedAt: data.setup_data.startedAt,
     rate: RATE,
     duration: DURATION,
     adsServed: count(data, 'ads_served'),
